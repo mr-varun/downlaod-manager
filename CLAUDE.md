@@ -21,6 +21,7 @@ This PC has the .NET 6 and 10 SDKs but no .NET 8 runtime. Building works as is, 
 dotnet build Vdm.sln
 DOTNET_ROLL_FORWARD=Major dotnet test tests/Vdm.Core.Tests
 DOTNET_ROLL_FORWARD=Major dotnet test tests/Vdm.Core.Tests --filter "FullyQualifiedName~PauseAndResume"   # one test
+node --test tests/extension                                 # the extension's catch rule (common.js)
 ```
 
 In PowerShell, set `$env:DOTNET_ROLL_FORWARD='Major'` first.

@@ -1,13 +1,6 @@
 // VDM browser extension: catches downloads of the chosen file types and hands them to the VDM app.
 importScripts("common.js");
 
-const MIME_EXT = {
-  "application/zip": "zip", "application/x-zip-compressed": "zip", "application/x-7z-compressed": "7z",
-  "application/vnd.rar": "rar", "application/x-rar-compressed": "rar", "application/x-msdownload": "exe",
-  "application/x-msi": "msi", "application/x-iso9660-image": "iso", "application/pdf": "pdf",
-  "video/mp4": "mp4", "video/x-matroska": "mkv", "video/webm": "webm", "audio/mpeg": "mp3",
-  "application/vnd.android.package-archive": "apk"
-};
 
 // ------------------------------------------------------------ right-click menu
 
@@ -32,7 +25,8 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       notify("VDM can't download this link", "Only http and https links can be sent to VDM.");
       return;
     }
-    const resp = await vdmSend({ action: "add", url, referrer, userAgent: navigator.userAgent, source: "menu" });
+    const cookies = await vdmCookiesFor([url]);
+    const resp = await vdmSend({ action: "add", url, referrer, userAgent: navigator.userAgent, source: "menu", cookies });
     if (!resp.ok) notify("VDM didn't take the link", explain(resp));
     else syncFromApp(resp);
   } else if (info.menuItemId === "vdm-all" && tab && tab.id !== undefined) {
@@ -58,7 +52,8 @@ async function sendAllLinks(tab, referrer) {
     notify("No file links found", "This page has no links to the file types VDM catches.");
     return;
   }
-  const resp = await vdmSend({ action: "addMany", urls: wanted, referrer, userAgent: navigator.userAgent, source: "menu" });
+  const cookies = await vdmCookiesFor(wanted);
+  const resp = await vdmSend({ action: "addMany", urls: wanted, referrer, userAgent: navigator.userAgent, source: "menu", cookies });
   if (!resp.ok) notify("VDM didn't take the links", explain(resp));
 }
 
@@ -77,15 +72,8 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
 
 async function maybeHandOver(item) {
   const settings = await vdmSettings();
-  if (!settings.enabled) return false;
-  if (item.byExtensionId) return false; // started by an extension, not a person
-  const url = item.finalUrl || item.url || "";
-  if (!/^https?:/i.test(url)) return false; // blob:, data: and file: links stay in the browser
-  if (item.state && item.state !== "in_progress") return false;
-
-  const ext = vdmExtensionOf(item.filename) || vdmExtensionOf(url) || MIME_EXT[(item.mime || "").split(";")[0]] || "";
-  if (!settings.extensions.includes(ext)) return false;
-  if (settings.minSizeKB > 0 && item.totalBytes > 0 && item.totalBytes < settings.minSizeKB * 1024) return false;
+  if (!vdmShouldCatch(item, settings)) return false;
+  const url = item.finalUrl || item.url;
 
   if (settings.skipNext) {
     await chrome.storage.local.set({ skipNext: false });
@@ -100,7 +88,8 @@ async function maybeHandOver(item) {
     fileSize: item.totalBytes > 0 ? item.totalBytes : null,
     mime: item.mime || null,
     userAgent: navigator.userAgent,
-    source: "browser"
+    source: "browser",
+    cookies: item.incognito ? [] : await vdmCookiesFor([item.url, item.finalUrl])
   });
 
   if (!resp.ok) {
@@ -116,9 +105,13 @@ async function maybeHandOver(item) {
 // ------------------------------------------------------------ helpers
 
 function syncFromApp(resp) {
-  if (resp && resp.ok && Array.isArray(resp.captureExtensions) && resp.captureExtensions.length > 0) {
-    chrome.storage.local.set({ extensions: resp.captureExtensions.map((e) => String(e).toLowerCase()) });
+  if (!resp || !resp.ok) return;
+  const update = {};
+  if (Array.isArray(resp.captureExtensions) && resp.captureExtensions.length > 0) {
+    update.extensions = resp.captureExtensions.map((e) => String(e).toLowerCase());
   }
+  if (Number.isFinite(resp.catchLargerThanMB)) update.catchLargerThanMB = resp.catchLargerThanMB;
+  if (Object.keys(update).length) chrome.storage.local.set(update);
 }
 
 function explain(resp) {

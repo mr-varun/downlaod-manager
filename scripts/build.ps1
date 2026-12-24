@@ -19,6 +19,10 @@ Push-Location $root
 try {
     dotnet test tests\Vdm.Core.Tests -c Release
     Assert-LastExit 'Tests'
+    if (Get-Command node -ErrorAction SilentlyContinue) {
+        node --test tests\extension
+        Assert-LastExit 'Extension tests'
+    } else { Write-Warning 'Node.js not found: the extension tests were skipped.' }
     if (Test-Path $out) { Remove-Item $out -Recurse -Force }
     dotnet publish src\Vdm.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o $out
     Assert-LastExit 'Publishing VDM.exe'

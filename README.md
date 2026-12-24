@@ -8,13 +8,16 @@ Chrome, Edge and Brave that hands downloads over to it, the way IDM does.
 
 ## What it does
 
-- **Fast split downloads:** each file is split into up to 32 parts (8 by default) that download at the
+- **Fast split downloads:** each file is split into up to 32 parts (16 by default) that download at the
   same time using HTTP Range requests. When a part finishes early, VDM splits the biggest part that's
   left and puts the free connection on it, so all connections stay busy until the end.
 - **Falls back cleanly:** servers that don't allow ranges, or don't send a size, download as one stream.
 - **Pause, resume, restart-proof:** pause any download and resume it later, even after closing VDM or
   restarting the PC. Progress is saved to disk every couple of seconds.
   If the file changed on the server in the meantime, VDM starts it again instead of mixing old and new parts.
+- **Sign-in downloads:** the extension passes the browser's cookies for the link, so files behind a
+  sign-in download in VDM too. Cookies are only kept in memory and only sent to their own site.
+- **Fast start:** the first request already downloads the first part; no extra "just asking" request.
 - **Retries by itself:** network drops, timeouts and server errors (5xx, 429) are retried with back-off.
   Errors that won't go away (404, 403) stop straight away with a clear message.
 - **Queue:** choose how many downloads run at once (3 by default); the rest wait their turn.
@@ -25,6 +28,8 @@ Chrome, Edge and Brave that hands downloads over to it, the way IDM does.
 - **Smart file names:** from the server's Content-Disposition header (including UTF-8 names), then the
   link, made safe for Windows. Existing files are never overwritten: you get "file (1).zip".
 - **Category folders:** files can be sorted into Downloads\Video, Downloads\Programs and so on.
+- **Organise:** pick any folder and sort its loose files into Video, Documents, Compressed, Images,
+  Programs, Music and Other. Nothing is overwritten, unfinished downloads stay, and Undo puts it all back.
 
 ### Windows integration
 
@@ -40,7 +45,8 @@ Chrome, Edge and Brave that hands downloads over to it, the way IDM does.
 
 ### Browser extension (Chrome, Edge, Brave)
 
-- Catches downloads of the file types you choose (zip, exe, mp4, pdf and more) and hands them to VDM,
+- Catches downloads of the file types you choose (zip, exe, mp4, pdf and more), and any other file over
+  5 MB (you can change this), and hands them to VDM,
   with the real file name, size and page address. The browser's own download is cancelled.
 - Before taking a download, VDM checks it can reach the file. Downloads that need your browser sign-in
   stay in the browser, so nothing is lost.
@@ -79,7 +85,7 @@ To remove it, run `uninstall.ps1` in %LOCALAPPDATA%\Programs\VDM (your downloade
 Needs the .NET 8 SDK or newer. Run these commands in the repository folder.
 
 ```
-dotnet test tests/Vdm.Core.Tests           # 39 tests, runs on Windows, Linux or macOS
+dotnet test tests/Vdm.Core.Tests           # 49 tests, runs on Windows, Linux or macOS
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1   # Windows: builds publish\VDM
 ```
 
