@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -26,6 +27,12 @@ internal sealed class MainWindow : Window
     private readonly ListBox _filters;
     private readonly TextBlock _statusLeft;
     private readonly TextBlock _statusRight;
+    private readonly TextBlock _title = new() { FontSize = 22, FontWeight = FontWeights.SemiBold, Foreground = Ui.Text, Text = "All downloads" };
+    private readonly TextBlock _subtitle = new() { FontSize = 12.5, Foreground = Ui.Muted, Margin = new Thickness(0, 2, 0, 0) };
+    private readonly TextBlock _speed = new() { Foreground = Ui.Accent, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBox _search = new() { BorderThickness = new Thickness(0), Background = Brushes.Transparent, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(0, 4, 0, 4) };
+    private readonly FrameworkElement _empty;
+    private string _searchText = "";
     private readonly List<(ListBoxItem Item, TextBlock Count, Func<DownloadItem, bool> Match, string Name)> _filterDefs = new();
     private Func<DownloadItem, bool> _filter = _ => true;
     private HwndSource? _hwndSource;
@@ -37,58 +44,62 @@ internal sealed class MainWindow : Window
         _host = host;
         Ui.ApplyWindowDefaults(this);
         Title = AppInfo.FullName;
-        Width = 1120;
-        Height = 660;
-        MinWidth = 760;
+        Width = 1180;
+        Height = 700;
+        MinWidth = 900;
         MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brushes.White;
         TaskbarItemInfo = new TaskbarItemInfo();
         AllowDrop = true;
 
-        _view = new ListCollectionView(_items) { Filter = o => o is DownloadItem d && _filter(d) };
+        _view = new ListCollectionView(_items) { Filter = o => o is DownloadItem d && _filter(d) && MatchesSearch(d) };
         _view.IsLiveFiltering = true;
         _view.LiveFilteringProperties.Add(nameof(DownloadItem.Status));
         _view.LiveFilteringProperties.Add(nameof(DownloadItem.Category));
 
-        var root = new DockPanel();
+        // Dark sidebar on the left; header, toolbar, list and status bar on the right.
+        var root = new Grid();
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(228) });
+        root.ColumnDefinitions.Add(new ColumnDefinition());
+        _filters = BuildFilters();
+        root.Children.Add(BuildSidebar(_filters));
+
+        var main = new DockPanel { Background = Brushes.White };
+        Grid.SetColumn(main, 1);
+        var header = BuildHeader();
+        DockPanel.SetDock(header, Dock.Top);
+        main.Children.Add(header);
         var toolbar = BuildToolbar();
         DockPanel.SetDock(toolbar, Dock.Top);
-        root.Children.Add(toolbar);
+        main.Children.Add(toolbar);
 
         var statusBar = new Border
         {
-            Background = Ui.ToolbarBg,
+            Background = Ui.Page,
             BorderBrush = Ui.Border,
             BorderThickness = new Thickness(0, 1, 0, 0),
-            Padding = new Thickness(12, 5, 12, 5),
+            Padding = new Thickness(20, 6, 20, 6),
         };
         var statusGrid = new Grid();
         statusGrid.ColumnDefinitions.Add(new ColumnDefinition());
         statusGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _statusLeft = new TextBlock { Foreground = Ui.Muted };
-        _statusRight = new TextBlock { Foreground = Ui.Muted };
+        _statusLeft = new TextBlock { Foreground = Ui.Muted, FontSize = 12 };
+        _statusRight = new TextBlock { Foreground = Ui.Muted, FontSize = 12 };
         Grid.SetColumn(_statusRight, 1);
         statusGrid.Children.Add(_statusLeft);
         statusGrid.Children.Add(_statusRight);
         statusBar.Child = statusGrid;
         DockPanel.SetDock(statusBar, Dock.Bottom);
-        root.Children.Add(statusBar);
+        main.Children.Add(statusBar);
 
-        var body = new Grid();
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190), MinWidth = 140 });
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        body.ColumnDefinitions.Add(new ColumnDefinition());
-        _filters = BuildFilters();
-        var sidebar = new Border { Background = Ui.SidebarBg, Child = _filters };
-        body.Children.Add(sidebar);
-        var splitter = new GridSplitter { Width = 1, Background = Ui.Border, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeBehavior = GridResizeBehavior.PreviousAndNext };
-        Grid.SetColumn(splitter, 1);
-        body.Children.Add(splitter);
+        var listArea = new Grid();
         _grid = BuildGrid();
-        Grid.SetColumn(_grid, 2);
-        body.Children.Add(_grid);
-        root.Children.Add(body);
+        _empty = BuildEmptyState();
+        listArea.Children.Add(_grid);
+        listArea.Children.Add(_empty);
+        main.Children.Add(listArea);
+        root.Children.Add(main);
         Content = root;
 
         Manager.ItemAdded += item => Dispatcher.BeginInvoke(() => AddRow(item));
@@ -105,32 +116,145 @@ internal sealed class MainWindow : Window
 
     // ------------------------------------------------------------------ layout
 
+    private Border BuildSidebar(ListBox filters)
+    {
+        var dock = new DockPanel();
+
+        var logo = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 18, 18, 16) };
+        logo.Children.Add(new Image { Source = Ui.AppIcon, Width = 32, Height = 32, Margin = new Thickness(0, 0, 10, 0) });
+        var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        names.Children.Add(new TextBlock { Text = AppInfo.Name, FontSize = 18, FontWeight = FontWeights.Bold, Foreground = Brushes.White });
+        names.Children.Add(new TextBlock { Text = "Varsha Download Manager", FontSize = 11, Foreground = Ui.SideMuted });
+        logo.Children.Add(names);
+        DockPanel.SetDock(logo, Dock.Top);
+        dock.Children.Add(logo);
+
+        var add = Ui.FlatButton(Ui.IconLabel(Ui.GlyphAdd, "Add URL", Brushes.White, Brushes.White, 14), Ui.Accent, Ui.AccentHover,
+            Brushes.White, 8, new Thickness(12, 9, 12, 9));
+        add.Margin = new Thickness(14, 0, 14, 14);
+        add.FontWeight = FontWeights.SemiBold;
+        add.ToolTip = "Add a download (Ctrl+N)";
+        AutomationProperties.SetName(add, "Add URL");
+        add.Click += (_, _) => _host.ShowAddDialog(AppHost.ClipboardUrl(), null, null, null);
+        DockPanel.SetDock(add, Dock.Top);
+        dock.Children.Add(add);
+
+        var bottom = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+        bottom.Children.Add(new Border { Height = 1, Background = Ui.SideHover, Margin = new Thickness(14, 4, 14, 8) });
+        Button Nav(string glyph, string label, Action action, string tip)
+        {
+            var b = Ui.FlatButton(Ui.IconLabel(glyph, label, Ui.SideMuted, Ui.SideText, 14), Brushes.Transparent, Ui.SideHover, Ui.SideText,
+                6, new Thickness(12, 8, 12, 8), HorizontalAlignment.Left);
+            b.Margin = new Thickness(10, 1, 10, 1);
+            b.HorizontalAlignment = HorizontalAlignment.Stretch;
+            b.ToolTip = tip;
+            AutomationProperties.SetName(b, label);
+            b.Click += (_, _) => action();
+            return b;
+        }
+        bottom.Children.Add(Nav(Ui.GlyphOrganize, "Organise files", _host.ShowOrganizer, "Sort the files of a folder into Video, Documents, Compressed…"));
+        bottom.Children.Add(Nav(Ui.GlyphSettings, "Settings", _host.ShowSettings, "Settings"));
+        DockPanel.SetDock(bottom, Dock.Bottom);
+        dock.Children.Add(bottom);
+
+        dock.Children.Add(filters);
+        return new Border { Background = Ui.SideBg, Child = dock };
+    }
+
+    private Border BuildHeader()
+    {
+        var dock = new DockPanel { Margin = new Thickness(24, 18, 20, 8) };
+
+        var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var pill = new Border { CornerRadius = new CornerRadius(14), Background = Ui.AccentSoft, Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 12, 0), Child = _speed };
+        right.Children.Add(pill);
+
+        var searchGrid = new Grid();
+        searchGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        searchGrid.ColumnDefinitions.Add(new ColumnDefinition());
+        searchGrid.Children.Add(new TextBlock { Text = Ui.GlyphSearch, FontFamily = Ui.IconFont, FontSize = 13, Foreground = Ui.Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+        var placeholder = new TextBlock { Text = "Search downloads", Foreground = Ui.Muted, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, Margin = new Thickness(2, 0, 0, 0) };
+        Grid.SetColumn(placeholder, 1);
+        Grid.SetColumn(_search, 1);
+        searchGrid.Children.Add(_search);
+        searchGrid.Children.Add(placeholder);
+        _search.TextChanged += (_, _) =>
+        {
+            placeholder.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            _searchText = _search.Text.Trim();
+            RefreshView();
+        };
+        right.Children.Add(new Border
+        {
+            Width = 260, CornerRadius = new CornerRadius(8), BorderBrush = Ui.Border, BorderThickness = new Thickness(1),
+            Background = Brushes.White, Padding = new Thickness(10, 3, 10, 3), Child = searchGrid,
+        });
+        DockPanel.SetDock(right, Dock.Right);
+        dock.Children.Add(right);
+
+        var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        left.Children.Add(_title);
+        left.Children.Add(_subtitle);
+        dock.Children.Add(left);
+        return new Border { Background = Brushes.White, Child = dock };
+    }
+
     private Border BuildToolbar()
     {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 4, 6, 4) };
-        panel.Children.Add(Ui.ToolButton(Ui.GlyphAdd, "Add URL", (_, _) => _host.ShowAddDialog(AppHost.ClipboardUrl(), null, null, null), "Add a download (Ctrl+N)"));
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 0, 18, 8) };
+        panel.Children.Add(Ui.BarButton(Ui.GlyphPlay, "Resume", (_, _) => ForSelected(Manager.Resume)));
+        panel.Children.Add(Ui.BarButton(Ui.GlyphPause, "Pause", (_, _) => ForSelected(Manager.Pause)));
+        panel.Children.Add(Ui.BarButton(Ui.GlyphDelete, "Delete", (_, _) => DeleteSelected(), "Delete selected (Del)"));
         panel.Children.Add(Separator());
-        panel.Children.Add(Ui.ToolButton(Ui.GlyphPlay, "Resume", (_, _) => ForSelected(Manager.Resume)));
-        panel.Children.Add(Ui.ToolButton(Ui.GlyphPause, "Pause", (_, _) => ForSelected(Manager.Pause)));
-        panel.Children.Add(Ui.ToolButton(Ui.GlyphDelete, "Delete", (_, _) => DeleteSelected(), "Delete selected (Del)"));
+        panel.Children.Add(Ui.BarButton(Ui.GlyphPlay, "Resume all", (_, _) => Manager.ResumeAll()));
+        panel.Children.Add(Ui.BarButton(Ui.GlyphPause, "Pause all", (_, _) => Manager.PauseAll()));
+        panel.Children.Add(Ui.BarButton(Ui.GlyphClear, "Clear done", (_, _) => Manager.ClearCompleted(), "Remove finished downloads from the list (files stay)"));
         panel.Children.Add(Separator());
-        panel.Children.Add(Ui.ToolButton(Ui.GlyphPlay, "Resume all", (_, _) => Manager.ResumeAll()));
-        panel.Children.Add(Ui.ToolButton(Ui.GlyphPause, "Pause all", (_, _) => Manager.PauseAll()));
-        panel.Children.Add(Ui.ToolButton(Ui.GlyphClear, "Clear done", (_, _) => Manager.ClearCompleted(), "Remove finished downloads from the list (files stay)"));
-        panel.Children.Add(Separator());
-        panel.Children.Add(Ui.ToolButton(Ui.GlyphOpen, "Open", (_, _) => OpenSelected()));
-        panel.Children.Add(Ui.ToolButton(Ui.GlyphFolder, "Folder", (_, _) => ShowSelectedInFolder()));
-        panel.Children.Add(Ui.ToolButton(Ui.GlyphInfo, "Details", (_, _) => ShowDetails()));
-        panel.Children.Add(Separator());
-        panel.Children.Add(Ui.ToolButton(Ui.GlyphOrganize, "Organise", (_, _) => _host.ShowOrganizer(), "Sort the files of a folder into Video, Documents, Compressed…"));
-        panel.Children.Add(Ui.ToolButton(Ui.GlyphSettings, "Settings", (_, _) => _host.ShowSettings()));
+        panel.Children.Add(Ui.BarButton(Ui.GlyphOpen, "Open", (_, _) => OpenSelected()));
+        panel.Children.Add(Ui.BarButton(Ui.GlyphFolder, "Folder", (_, _) => ShowSelectedInFolder()));
+        panel.Children.Add(Ui.BarButton(Ui.GlyphInfo, "Details", (_, _) => ShowDetails()));
         return new Border
         {
-            Background = Ui.ToolbarBg,
+            Background = Brushes.White,
             BorderBrush = Ui.Border,
             BorderThickness = new Thickness(0, 0, 0, 1),
             Child = new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled },
         };
+    }
+
+    private static FrameworkElement BuildEmptyState()
+    {
+        var p = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, Margin = new Thickness(0, 30, 0, 0) };
+        p.Children.Add(new Border
+        {
+            Width = 64, Height = 64, CornerRadius = new CornerRadius(32), Background = Ui.AccentSoft, HorizontalAlignment = HorizontalAlignment.Center,
+            Child = new TextBlock { Text = Ui.GlyphDownload, FontFamily = Ui.IconFont, FontSize = 28, Foreground = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+        });
+        p.Children.Add(new TextBlock { Text = "Nothing here yet", FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Ui.Text, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 14, 0, 4) });
+        p.Children.Add(new TextBlock
+        {
+            Text = "Click Add URL, copy a link, or drag one onto this window. Downloads caught in your browser appear here too.",
+            Foreground = Ui.Muted, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, MaxWidth = 380,
+        });
+        return p;
+    }
+
+    private bool MatchesSearch(DownloadItem d) =>
+        _searchText.Length == 0 ||
+        d.FileName.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
+        d.Url.Contains(_searchText, StringComparison.OrdinalIgnoreCase);
+
+    private void RefreshView()
+    {
+        _view.Refresh();
+        UpdateEmpty();
+    }
+
+    private void UpdateEmpty()
+    {
+        _empty.Visibility = _view.IsEmpty ? Visibility.Visible : Visibility.Collapsed;
+        int shown = _view.Count;
+        _subtitle.Text = _searchText.Length > 0 ? $"{shown} found for \"{_searchText}\"" : $"{shown} download{(shown == 1 ? "" : "s")}";
     }
 
     private static FrameworkElement Separator() =>
@@ -142,42 +266,71 @@ internal sealed class MainWindow : Window
         {
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
-            Padding = new Thickness(6, 8, 6, 8),
+            Padding = new Thickness(0, 0, 0, 4),
+            Foreground = Ui.SideText,
+            ItemContainerStyle = SidebarItemStyle(),
         };
-        void Add(string glyph, string name, Func<DownloadItem, bool> match, bool indent = false)
+        ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+        void Add(string glyph, string name, Func<DownloadItem, bool> match, Brush iconBrush, bool indent = false)
         {
-            var row = new Grid { Margin = new Thickness(indent ? 14 : 0, 3, 0, 3) };
+            var row = new Grid { Margin = new Thickness(indent ? 12 : 0, 0, 0, 0) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var icon = new TextBlock { Text = glyph, FontFamily = Ui.IconFont, FontSize = 14, Foreground = Ui.Accent, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-            var label = new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center };
-            var count = new TextBlock { Foreground = Ui.Muted, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 2, 0) };
+            var icon = new TextBlock { Text = glyph, FontFamily = Ui.IconFont, FontSize = 14, Foreground = iconBrush, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            var label = new TextBlock { Text = name, Foreground = Ui.SideText, VerticalAlignment = VerticalAlignment.Center };
+            var count = new TextBlock { Foreground = Ui.SideMuted, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
             Grid.SetColumn(label, 1);
             Grid.SetColumn(count, 2);
             row.Children.Add(icon);
             row.Children.Add(label);
             row.Children.Add(count);
-            var item = new ListBoxItem { Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(6, 2, 6, 2) };
+            var item = new ListBoxItem { Content = row };
+            AutomationProperties.SetName(item, name);
             list.Items.Add(item);
             _filterDefs.Add((item, count, match, name));
         }
-        Add(Ui.GlyphAll, "All downloads", _ => true);
+        Add(Ui.GlyphAll, "All downloads", _ => true, Ui.SideText);
         foreach (var c in Categories.All)
         {
             var cat = c;
-            Add(Ui.CategoryGlyph(cat), cat, d => d.Category == cat, indent: true);
+            Add(Ui.CategoryGlyph(cat), cat, d => d.Category == cat, Ui.CategoryBrush(cat), indent: true);
         }
-        Add(Ui.GlyphUnfinished, "Unfinished", d => d.Status != DownloadStatus.Completed);
-        Add(Ui.GlyphFinished, "Finished", d => d.Status == DownloadStatus.Completed);
+        Add(Ui.GlyphUnfinished, "Unfinished", d => d.Status != DownloadStatus.Completed, Ui.SideText);
+        Add(Ui.GlyphFinished, "Finished", d => d.Status == DownloadStatus.Completed, Ui.SideText);
         list.SelectedIndex = 0;
         list.SelectionChanged += (_, _) =>
         {
             var def = _filterDefs.FirstOrDefault(f => f.Item == list.SelectedItem);
             _filter = def.Match ?? (_ => true);
-            _view.Refresh();
+            _title.Text = def.Name ?? "All downloads";
+            RefreshView();
         };
         return list;
+    }
+
+    private static Style SidebarItemStyle()
+    {
+        var bd = new FrameworkElementFactory(typeof(Border), "bd");
+        bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+        bd.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        bd.SetValue(Border.PaddingProperty, new Thickness(10, 7, 10, 7));
+        var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+        bd.AppendChild(cp);
+        var template = new ControlTemplate(typeof(ListBoxItem)) { VisualTree = bd };
+        var over = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        over.Setters.Add(new Setter(Border.BackgroundProperty, Ui.SideHover, "bd"));
+        var selected = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
+        selected.Setters.Add(new Setter(Border.BackgroundProperty, Ui.SideSelected, "bd"));
+        template.Triggers.Add(over);
+        template.Triggers.Add(selected);
+        var style = new Style(typeof(ListBoxItem));
+        style.Setters.Add(new Setter(Control.TemplateProperty, template));
+        style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(10, 1, 10, 1)));
+        style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+        style.Setters.Add(new Setter(FrameworkElement.FocusVisualStyleProperty, null));
+        style.Setters.Add(new Setter(FrameworkElement.CursorProperty, Cursors.Hand));
+        return style;
     }
 
     private DataGrid BuildGrid()
@@ -193,31 +346,30 @@ internal sealed class MainWindow : Window
             SelectionMode = DataGridSelectionMode.Extended,
             SelectionUnit = DataGridSelectionUnit.FullRow,
             HeadersVisibility = DataGridHeadersVisibility.Column,
-            GridLinesVisibility = DataGridGridLinesVisibility.None,
-            RowHeight = 30,
+            GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
+            HorizontalGridLinesBrush = Ui.HoverSoft,
+            RowHeight = 52,
             BorderThickness = new Thickness(0),
             Background = Brushes.White,
             RowBackground = Brushes.White,
-            AlternatingRowBackground = Ui.RowAlt,
-            AlternationCount = 2,
-            VerticalGridLinesBrush = Ui.Border,
+            Padding = new Thickness(10, 0, 10, 0),
             EnableRowVirtualization = true,
         };
-        grid.Columns.Add(new NameColumn { Header = "File name", Width = new DataGridLength(2.4, DataGridLengthUnitType.Star), SortMemberPath = nameof(DownloadItem.FileName), CanUserSort = true });
+        grid.Columns.Add(new NameColumn { Header = "File name", Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 220, SortMemberPath = nameof(DownloadItem.FileName), CanUserSort = true });
         grid.Columns.Add(TextColumn("Size", nameof(DownloadItem.SizeText), 90, nameof(DownloadItem.TotalSize)));
-        grid.Columns.Add(new ProgressColumn { Header = "Progress", Width = new DataGridLength(150), SortMemberPath = nameof(DownloadItem.Progress), CanUserSort = true });
+        grid.Columns.Add(new ProgressColumn { Header = "Progress", Width = new DataGridLength(170), SortMemberPath = nameof(DownloadItem.Progress), CanUserSort = true });
         grid.Columns.Add(TextColumn("Speed", nameof(DownloadItem.SpeedText), 95, nameof(DownloadItem.Speed)));
         grid.Columns.Add(TextColumn("Time left", nameof(DownloadItem.TimeLeftText), 85, null));
-        grid.Columns.Add(new StatusColumn { Header = "Status", Width = new DataGridLength(1.3, DataGridLengthUnitType.Star), SortMemberPath = nameof(DownloadItem.Status), CanUserSort = true });
-        grid.Columns.Add(TextColumn("Resume", nameof(DownloadItem.ResumeText), 65, null));
+        grid.Columns.Add(new StatusColumn { Header = "Status", Width = new DataGridLength(170), SortMemberPath = nameof(DownloadItem.Status), CanUserSort = true });
         grid.Columns.Add(TextColumn("Added", nameof(DownloadItem.AddedText), 130, nameof(DownloadItem.AddedAt)));
 
         var headerStyle = new Style(typeof(DataGridColumnHeader));
-        headerStyle.Setters.Add(new Setter(Control.BackgroundProperty, Ui.ToolbarBg));
+        headerStyle.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.White));
         headerStyle.Setters.Add(new Setter(Control.ForegroundProperty, Ui.Muted));
-        headerStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 6, 8, 6)));
+        headerStyle.Setters.Add(new Setter(Control.FontSizeProperty, 12.0));
+        headerStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(10, 10, 8, 8)));
         headerStyle.Setters.Add(new Setter(Control.BorderBrushProperty, Ui.Border));
-        headerStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0, 0, 1, 1)));
+        headerStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0, 0, 0, 1)));
         headerStyle.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
         grid.ColumnHeaderStyle = headerStyle;
 
@@ -229,6 +381,12 @@ internal sealed class MainWindow : Window
         selected.Setters.Add(new Setter(Control.ForegroundProperty, Ui.Text));
         cellStyle.Triggers.Add(selected);
         grid.CellStyle = cellStyle;
+
+        var rowStyle = new Style(typeof(DataGridRow));
+        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(Control.BackgroundProperty, Ui.Page));
+        rowStyle.Triggers.Add(hover);
+        grid.RowStyle = rowStyle;
 
         grid.MouseDoubleClick += (_, e) =>
         {
@@ -311,6 +469,7 @@ internal sealed class MainWindow : Window
             int n = all.Count(f.Match);
             f.Count.Text = n > 0 ? n.ToString() : "";
         }
+        UpdateEmpty();
     }
 
     private void UpdateStatusBar(double totalSpeed)
@@ -320,6 +479,7 @@ internal sealed class MainWindow : Window
         _statusLeft.Text = running == 0 && queued == 0
             ? $"{_items.Count} downloads"
             : $"{running} downloading" + (queued > 0 ? $", {queued} waiting" : "") + (totalSpeed > 0 ? $"  ·  {Format.Speed(totalSpeed)}" : "");
+        _speed.Text = totalSpeed > 0 ? "\u2193 " + Format.Speed(totalSpeed) : running > 0 ? "Connecting…" : "Idle";
         var s = _host.Settings;
         _statusRight.Text = $"{s.ConnectionsPerDownload} parts per file  ·  {s.MaxConcurrentDownloads} at once" +
                             (s.SpeedLimitKBps > 0 ? $"  ·  limit {s.SpeedLimitKBps} KB/s" : "");

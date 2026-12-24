@@ -51,7 +51,7 @@ VDM.exe: AppHost.HandleRequestAsync -> DownloadManager -> DownloadEngine
 - **Vdm.Core** has no UI or Windows-only code; the tests cover only this project.
   - `DownloadManager` owns the list, the queue (`Pump`), speed sampling and saving `downloads.json`.
   - `DownloadEngine` runs one download: probe with `Range: bytes=0-0`, split into segments, write each part at its offset in a `.vdmpart` file, then move it to a unique final name.
-- **Vdm.App** is WPF written in C# only, with no XAML. Shared colours, icons and control builders are in `Ui.cs`. `AppHost` owns everything that lives as long as the app (manager, tray, pipe server, clipboard). WinForms is used only for the tray icon and folder picker.
+- **Vdm.App** is WPF written in C# only, with no XAML. Shared colours, icons, flat rounded buttons (`FlatButton`, built from code templates) and the list columns are in `Ui.cs`; inside the `Ui` class `Border` is a colour, so the control is written `System.Windows.Controls.Border`. `AppHost` owns everything that lives as long as the app (manager, tray, pipe server, clipboard). WinForms is used only for the tray icon and folder picker.
 - **Vdm.NativeHost** is published trimmed, so its JSON must go through the source-generated `IpcJsonContext`, not reflection.
 
 ### Rules the code depends on

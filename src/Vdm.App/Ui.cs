@@ -27,6 +27,34 @@ internal static class Ui
     public static readonly Brush SidebarBg = Frozen(Color.FromRgb(0xF3, 0xF4, 0xF6));
     public static readonly Brush Border = Frozen(Color.FromRgb(0xE5, 0xE7, 0xEB));
     public static readonly Brush RowAlt = Frozen(Color.FromRgb(0xFA, 0xFB, 0xFC));
+    public static readonly Brush AccentHover = Frozen(Color.FromRgb(0x1D, 0x4E, 0xD8));
+    public static readonly Brush Page = Frozen(Color.FromRgb(0xF8, 0xFA, 0xFC));
+    public static readonly Brush HoverSoft = Frozen(Color.FromRgb(0xF1, 0xF5, 0xF9));
+
+    // Dark sidebar
+    public static readonly Brush SideBg = Frozen(Color.FromRgb(0x0F, 0x17, 0x2A));
+    public static readonly Brush SideHover = Frozen(Color.FromRgb(0x1E, 0x29, 0x3B));
+    public static readonly Brush SideSelected = Frozen(Color.FromRgb(0x1E, 0x40, 0xAF));
+    public static readonly Brush SideText = Frozen(Color.FromRgb(0xE2, 0xE8, 0xF0));
+    public static readonly Brush SideMuted = Frozen(Color.FromRgb(0x94, 0xA3, 0xB8));
+
+    public static Brush CategoryBrush(string category) => category switch
+    {
+        Categories.Compressed => CatCompressed,
+        Categories.Documents => CatDocuments,
+        Categories.Music => CatMusic,
+        Categories.Programs => CatPrograms,
+        Categories.Video => CatVideo,
+        Categories.Images => CatImages,
+        _ => CatOther,
+    };
+    private static readonly Brush CatCompressed = Frozen(Color.FromRgb(0xD9, 0x77, 0x06));
+    private static readonly Brush CatDocuments = Frozen(Color.FromRgb(0x25, 0x63, 0xEB));
+    private static readonly Brush CatMusic = Frozen(Color.FromRgb(0xDB, 0x27, 0x77));
+    private static readonly Brush CatPrograms = Frozen(Color.FromRgb(0x7C, 0x3A, 0xED));
+    private static readonly Brush CatVideo = Frozen(Color.FromRgb(0xDC, 0x26, 0x26));
+    private static readonly Brush CatImages = Frozen(Color.FromRgb(0x05, 0x96, 0x69));
+    private static readonly Brush CatOther = Frozen(Color.FromRgb(0x64, 0x74, 0x8B));
 
     // Segoe Fluent / MDL2 glyphs
     public const string GlyphAdd = "\uE710";
@@ -51,6 +79,7 @@ internal static class Ui
     public const string GlyphUnfinished = "\uE916";
     public const string GlyphFinished = "\uE73E";
     public const string GlyphOrganize = "\uE8CB";
+    public const string GlyphSearch = "\uE721";
 
     private static Brush Frozen(Color c)
     {
@@ -127,6 +156,59 @@ internal static class Ui
         return b;
     }
 
+    /// <summary>A flat button with rounded corners and a hover colour (no Windows chrome).</summary>
+    public static Button FlatButton(object content, Brush background, Brush hover, Brush foreground, double radius = 6,
+        Thickness? padding = null, HorizontalAlignment align = HorizontalAlignment.Center)
+    {
+        var border = new FrameworkElementFactory(typeof(System.Windows.Controls.Border), "bd");
+        border.SetValue(System.Windows.Controls.Border.CornerRadiusProperty, new CornerRadius(radius));
+        border.SetBinding(System.Windows.Controls.Border.BackgroundProperty, new Binding(nameof(Control.Background)) { RelativeSource = RelativeSource.TemplatedParent });
+        border.SetBinding(System.Windows.Controls.Border.PaddingProperty, new Binding(nameof(Control.Padding)) { RelativeSource = RelativeSource.TemplatedParent });
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, align);
+        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        border.AppendChild(presenter);
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
+        var over = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        over.Setters.Add(new Setter(System.Windows.Controls.Border.BackgroundProperty, hover, "bd"));
+        template.Triggers.Add(over);
+        var off = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+        off.Setters.Add(new Setter(UIElement.OpacityProperty, 0.45));
+        template.Triggers.Add(off);
+        return new Button
+        {
+            Template = template,
+            Content = content,
+            Background = background,
+            Foreground = foreground,
+            Padding = padding ?? new Thickness(10, 6, 10, 6),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            Focusable = false,
+            HorizontalContentAlignment = align,
+        };
+    }
+
+    /// <summary>Icon and label side by side, for flat buttons.</summary>
+    public static StackPanel IconLabel(string glyph, string label, Brush iconBrush, Brush textBrush, double iconSize = 15)
+    {
+        var p = new StackPanel { Orientation = Orientation.Horizontal };
+        System.Windows.Automation.AutomationProperties.SetName(p, label);
+        p.Children.Add(new TextBlock { Text = glyph, FontFamily = IconFont, FontSize = iconSize, Foreground = iconBrush, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+        p.Children.Add(new TextBlock { Text = label, Foreground = textBrush, VerticalAlignment = VerticalAlignment.Center });
+        return p;
+    }
+
+    /// <summary>Compact toolbar button: icon and label in one line, light hover.</summary>
+    public static Button BarButton(string glyph, string label, RoutedEventHandler onClick, string? tooltip = null)
+    {
+        var b = FlatButton(IconLabel(glyph, label, Accent, Text, 14), Brushes.Transparent, HoverSoft, Text, 6, new Thickness(9, 6, 10, 6));
+        b.ToolTip = tooltip ?? label;
+        System.Windows.Automation.AutomationProperties.SetName(b, label);
+        b.Margin = new Thickness(0, 0, 2, 0);
+        b.Click += onClick;
+        return b;
+    }
+
     public static Button DialogButton(string text, bool primary = false)
     {
         var b = new Button
@@ -167,16 +249,38 @@ internal static class Ui
     public static Binding Bind(string path) => new(path) { Mode = BindingMode.OneWay };
 }
 
-/// <summary>A list column that shows a progress bar with the percentage on top.</summary>
+/// <summary>A slim rounded progress bar coloured by state, with the percentage beside it.</summary>
 internal sealed class ProgressColumn : DataGridColumn
 {
+    private static ControlTemplate? _barTemplate;
+
+    private static ControlTemplate BarTemplate()
+    {
+        if (_barTemplate != null) return _barTemplate;
+        var root = new FrameworkElementFactory(typeof(Grid));
+        var track = new FrameworkElementFactory(typeof(Border), "PART_Track");
+        track.SetValue(Border.CornerRadiusProperty, new CornerRadius(3));
+        track.SetValue(Border.BackgroundProperty, Ui.Border);
+        var indicator = new FrameworkElementFactory(typeof(Border), "PART_Indicator");
+        indicator.SetValue(Border.CornerRadiusProperty, new CornerRadius(3));
+        indicator.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
+        indicator.SetBinding(Border.BackgroundProperty, new Binding(nameof(Control.Foreground)) { RelativeSource = RelativeSource.TemplatedParent });
+        root.AppendChild(track);
+        root.AppendChild(indicator);
+        return _barTemplate = new ControlTemplate(typeof(ProgressBar)) { VisualTree = root };
+    }
+
     protected override FrameworkElement GenerateElement(DataGridCell cell, object dataItem)
     {
-        var grid = new Grid { Margin = new Thickness(4, 4, 4, 4) };
-        var bar = new ProgressBar { Maximum = 100, Height = 16, Foreground = Ui.Success, Background = Ui.SidebarBg, BorderThickness = new Thickness(0) };
+        var grid = new Grid { Margin = new Thickness(6, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+        var bar = new ProgressBar { Maximum = 100, Height = 6, Template = BarTemplate(), VerticalAlignment = VerticalAlignment.Center };
         bar.SetBinding(System.Windows.Controls.Primitives.RangeBase.ValueProperty, Ui.Bind(nameof(DownloadItem.Progress)));
-        var text = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 11, Foreground = Ui.Text };
+        bar.SetBinding(Control.ForegroundProperty, new Binding(nameof(DownloadItem.Status)) { Mode = BindingMode.OneWay, Converter = StatusBrushConverter.Instance });
+        var text = new TextBlock { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Foreground = Ui.Muted };
         text.SetBinding(TextBlock.TextProperty, Ui.Bind(nameof(DownloadItem.ProgressText)));
+        Grid.SetColumn(text, 1);
         grid.Children.Add(bar);
         grid.Children.Add(text);
         return grid;
@@ -185,38 +289,69 @@ internal sealed class ProgressColumn : DataGridColumn
     protected override FrameworkElement GenerateEditingElement(DataGridCell cell, object dataItem) => GenerateElement(cell, dataItem);
 }
 
-/// <summary>File name with a small icon for its category.</summary>
+/// <summary>Coloured tile for the file type, the file name, and the site it comes from underneath.</summary>
 internal sealed class NameColumn : DataGridColumn
 {
     protected override FrameworkElement GenerateElement(DataGridCell cell, object dataItem)
     {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 4, 0) };
-        var icon = new TextBlock { FontFamily = Ui.IconFont, FontSize = 14, Foreground = Ui.Accent, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-        icon.SetBinding(TextBlock.TextProperty, new Binding(nameof(DownloadItem.Category)) { Mode = BindingMode.OneWay, Converter = CategoryGlyphConverter.Instance });
-        var name = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        var grid = new Grid { Margin = new Thickness(10, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        var tile = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(7), Margin = new Thickness(0, 0, 10, 0) };
+        tile.SetBinding(Border.BackgroundProperty, new Binding(nameof(DownloadItem.Category)) { Mode = BindingMode.OneWay, Converter = CategoryBrushConverter.Instance });
+        var glyph = new TextBlock { FontFamily = Ui.IconFont, FontSize = 14, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        glyph.SetBinding(TextBlock.TextProperty, new Binding(nameof(DownloadItem.Category)) { Mode = BindingMode.OneWay, Converter = CategoryGlyphConverter.Instance });
+        tile.Child = glyph;
+        var lines = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var name = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeights.SemiBold, Foreground = Ui.Text };
         name.SetBinding(TextBlock.TextProperty, Ui.Bind(nameof(DownloadItem.FileName)));
-        name.SetBinding(FrameworkElement.ToolTipProperty, Ui.Bind(nameof(DownloadItem.Url)));
-        panel.Children.Add(icon);
-        panel.Children.Add(name);
+        name.SetBinding(FrameworkElement.ToolTipProperty, Ui.Bind(nameof(DownloadItem.FileName)));
+        var host = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 11.5, Foreground = Ui.Muted };
+        host.SetBinding(TextBlock.TextProperty, new Binding(nameof(DownloadItem.Url)) { Mode = BindingMode.OneWay, Converter = UrlHostConverter.Instance });
+        host.SetBinding(FrameworkElement.ToolTipProperty, Ui.Bind(nameof(DownloadItem.Url)));
+        lines.Children.Add(name);
+        lines.Children.Add(host);
+        Grid.SetColumn(lines, 1);
+        grid.Children.Add(tile);
+        grid.Children.Add(lines);
+        return grid;
+    }
+
+    protected override FrameworkElement GenerateEditingElement(DataGridCell cell, object dataItem) => GenerateElement(cell, dataItem);
+}
+
+/// <summary>Status with a coloured dot.</summary>
+internal sealed class StatusColumn : DataGridColumn
+{
+    protected override FrameworkElement GenerateElement(DataGridCell cell, object dataItem)
+    {
+        var panel = new DockPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 4, 0) };
+        var dot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
+        dot.SetBinding(System.Windows.Shapes.Shape.FillProperty, new Binding(nameof(DownloadItem.Status)) { Mode = BindingMode.OneWay, Converter = StatusBrushConverter.Instance });
+        var t = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.Text };
+        t.SetBinding(TextBlock.TextProperty, Ui.Bind(nameof(DownloadItem.StatusText)));
+        t.SetBinding(FrameworkElement.ToolTipProperty, Ui.Bind(nameof(DownloadItem.StatusText)));
+        panel.Children.Add(dot);
+        panel.Children.Add(t);
         return panel;
     }
 
     protected override FrameworkElement GenerateEditingElement(DataGridCell cell, object dataItem) => GenerateElement(cell, dataItem);
 }
 
-/// <summary>Status text coloured by state.</summary>
-internal sealed class StatusColumn : DataGridColumn
+internal sealed class CategoryBrushConverter : IValueConverter
 {
-    protected override FrameworkElement GenerateElement(DataGridCell cell, object dataItem)
-    {
-        var t = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 4, 0), TextTrimming = TextTrimming.CharacterEllipsis };
-        t.SetBinding(TextBlock.TextProperty, Ui.Bind(nameof(DownloadItem.StatusText)));
-        t.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(DownloadItem.Status)) { Mode = BindingMode.OneWay, Converter = StatusBrushConverter.Instance });
-        t.SetBinding(FrameworkElement.ToolTipProperty, Ui.Bind(nameof(DownloadItem.StatusText)));
-        return t;
-    }
+    public static readonly CategoryBrushConverter Instance = new();
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => Ui.CategoryBrush(value as string ?? "");
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
+}
 
-    protected override FrameworkElement GenerateEditingElement(DataGridCell cell, object dataItem) => GenerateElement(cell, dataItem);
+internal sealed class UrlHostConverter : IValueConverter
+{
+    public static readonly UrlHostConverter Instance = new();
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        Uri.TryCreate(value as string, UriKind.Absolute, out var u) ? u.Host : "";
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }
 
 internal sealed class CategoryGlyphConverter : IValueConverter

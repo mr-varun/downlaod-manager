@@ -22,8 +22,9 @@ Chrome, Edge and Brave that hands downloads over to it, the way IDM does.
   Errors that won't go away (404, 403) stop straight away with a clear message.
 - **Queue:** choose how many downloads run at once (3 by default); the rest wait their turn.
 - **Speed limit:** one global limit across all downloads, or unlimited.
-- **Download list:** file name, size, progress bar, speed, time left, status, resume support, date.
-  Filter by category (Compressed, Documents, Music, Programs, Video, Images, Other), Unfinished or Finished.
+- **Modern window:** dark sidebar with categories and counts, search box, live speed, coloured file-type
+  tiles, slim progress bars. Filter by category (Compressed, Documents, Music, Programs, Video, Images,
+  Other), Unfinished or Finished.
 - **Details window:** live view of one download with a bar that shows each part filling in.
 - **Smart file names:** from the server's Content-Disposition header (including UTF-8 names), then the
   link, made safe for Windows. Existing files are never overwritten: you get "file (1).zip".
