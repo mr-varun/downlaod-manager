@@ -152,7 +152,8 @@ public sealed class VideoSites
                 a.AddRange(new[] { "--format", "ba[ext=m4a]/ba/b" });
                 break;
             default:
-                var sort = (item.MediaHeight > 0 ? "res:" + item.MediaHeight : "res") + ",ext:mp4:m4a";
+                // H.264 with AAC plays on every PC, TV and phone. YouTube has it up to 1080p; above that VP9 comes next.
+                var sort = (item.MediaHeight > 0 ? "res:" + item.MediaHeight : "res") + ",fps,vcodec:h264,ext:mp4:m4a";
                 if (Tools.HasFfmpeg) a.AddRange(new[] { "--format", "bv*+ba/b", "--format-sort", sort, "--merge-output-format", "mp4" });
                 else a.AddRange(new[] { "--format", "b", "--format-sort", sort }); // one file with sound, no joining needed
                 break;
@@ -235,7 +236,7 @@ public sealed class VideoSites
 
         var live = Str(root, "live_status");
         double duration = Num(root, "duration");
-        var formats = new List<(int Quality, bool Video, bool Audio, long Size, string Ext)>();
+        var formats = new List<(int Quality, bool Video, bool Audio, long Size, string Ext, double Fps, int Codec, bool Exact)>();
         int total = 0, drm = 0;
         if (root.TryGetProperty("formats", out var fs) && fs.ValueKind == JsonValueKind.Array)
         {
@@ -251,9 +252,10 @@ public sealed class VideoSites
                 bool video = vcodec != "none" && (q > 0 || vcodec.Length > 0);
                 bool audio = acodec != "none" && (acodec.Length > 0 || vcodec.Length == 0);
                 long size = (long)Num(f, "filesize");
+                bool exact = size > 0;
                 if (size <= 0) size = (long)Num(f, "filesize_approx");
                 if (size <= 0 && duration > 0) size = (long)(Num(f, "tbr") * 1000 / 8 * duration);
-                formats.Add((q, video && vcodec != "none", audio, size, Str(f, "ext")));
+                formats.Add((q, video && vcodec != "none", audio, size, Str(f, "ext"), Num(f, "fps"), CodecRank(vcodec), exact));
             }
         }
 
@@ -266,24 +268,36 @@ public sealed class VideoSites
             IsProtected = total > 0 && drm == total,
         };
 
-        long bestAudio = formats.Where(f => f.Audio && !f.Video).Select(f => f.Size).DefaultIfEmpty(0).Max();
+        var sounds = formats.Where(f => f.Audio && !f.Video).ToList();
+        if (sounds.Any(f => f.Ext == "m4a")) sounds.RemoveAll(f => f.Ext != "m4a");
+        long bestAudio = sounds.Select(f => f.Size).DefaultIfEmpty(0).Max();
+        long mp3 = duration > 0 ? (long)(duration * 245_000 / 8) : bestAudio; // VDM's MP3s average about 245 kbit/s
         var usable = formats.Where(f => f.Video && f.Quality > 0 && (hasFfmpeg || f.Audio)).ToList();
         foreach (var g in usable.GroupBy(f => f.Quality).OrderByDescending(g => g.Key))
         {
-            long size = g.Max(f => f.Size);
-            if (hasFfmpeg && !g.Any(f => f.Audio)) size = size > 0 && bestAudio > 0 ? size + bestAudio : size;
+            // The one yt-dlp will take with the sort order in BuildDownloadArgs: most frames, then the most common codec.
+            var pick = g.OrderByDescending(f => Math.Round(f.Fps)).ThenBy(f => f.Codec)
+                .ThenByDescending(f => f.Exact).ThenByDescending(f => f.Audio).ThenByDescending(f => f.Size).First();
+            long size = pick.Size;
+            if (hasFfmpeg && !pick.Audio) size = size > 0 && bestAudio > 0 ? size + bestAudio : size;
             info.Choices.Add(new VideoChoice(QualityLabel(g.Key), "video", g.Key, size, ".mp4"));
         }
         if (info.Choices.Count == 0 && formats.Count(f => f.Video) > 0)
             info.Choices.Add(new VideoChoice("Best quality", "video", 0, formats.Where(f => f.Video).Max(f => f.Size), ".mp4"));
         if (formats.Any(f => f.Audio))
         {
-            if (hasFfmpeg) info.Choices.Add(new VideoChoice("Sound only (MP3)", "mp3", 0, bestAudio, ".mp3"));
+            if (hasFfmpeg) info.Choices.Add(new VideoChoice("Sound only (MP3)", "mp3", 0, mp3, ".mp3"));
             info.Choices.Add(new VideoChoice("Sound only (M4A)", "audio", 0, bestAudio, ".m4a"));
         }
         if (info.Choices.Count == 0 && !info.IsProtected) info.Choices.Add(new VideoChoice("Best quality", "video", 0, -1, ".mp4"));
         return info;
     }
+
+    private static int CodecRank(string vcodec) =>
+        vcodec.StartsWith("avc", StringComparison.Ordinal) || vcodec.StartsWith("h264", StringComparison.Ordinal) ? 0 :
+        vcodec.StartsWith("hev", StringComparison.Ordinal) || vcodec.StartsWith("hvc", StringComparison.Ordinal) ? 1 :
+        vcodec.StartsWith("vp9", StringComparison.Ordinal) || vcodec.StartsWith("vp09", StringComparison.Ordinal) ? 2 :
+        vcodec.StartsWith("av01", StringComparison.Ordinal) ? 3 : 4;
 
     public static string QualityLabel(int q) =>
         q + "p" + (q >= 4320 ? " 8K" : q >= 2160 ? " 4K" : q >= 1440 ? " 2K" : q >= 720 ? " HD" : "");
@@ -352,9 +366,7 @@ public sealed class VideoSites
             stateChanged?.Invoke(item);
         }
 
-        var target = FileNameHelper.UniquePath(item.TargetFolder, FileNameHelper.MediaStem(item.FileName) + Path.GetExtension(finalPath));
-        File.Move(finalPath, target);
-        finalPath = target;
+        finalPath = FileNameHelper.MoveToUnique(finalPath, item.TargetFolder, FileNameHelper.MediaStem(item.FileName) + Path.GetExtension(finalPath));
         try { Directory.Delete(tempDir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         long length = new FileInfo(finalPath).Length;
         lock (item.SyncRoot)
@@ -400,7 +412,8 @@ public sealed class VideoSites
                 Total = _finished + Math.Max(done, 0);
                 _item.Stage = "";
                 long whole = _finished + Math.Max(size, 0);
-                _item.TotalSize = Math.Max(Math.Max(_estimate, whole), Total);
+                // The estimate also counts the sound that comes later; a wrong one is dropped for the real size.
+                _item.TotalSize = Math.Max(_estimate > whole && _estimate <= whole * 1.25 ? _estimate : whole, Total);
             }
             _item.SetDownloaded(Total);
         }

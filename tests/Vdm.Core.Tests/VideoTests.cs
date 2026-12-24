@@ -194,6 +194,8 @@ public sealed class VideoTests : IDisposable
          {"format_id":"140","ext":"m4a","vcodec":"none","acodec":"mp4a.40.2","filesize":1000},
          {"format_id":"18","ext":"mp4","vcodec":"avc1","acodec":"mp4a","width":640,"height":360,"filesize":5000},
          {"format_id":"137","ext":"mp4","vcodec":"avc1","acodec":"none","width":1080,"height":1920,"filesize":90000},
+         {"format_id":"248","ext":"webm","vcodec":"vp9","acodec":"none","width":1080,"height":1920,"filesize":999000},
+         {"format_id":"141","ext":"webm","vcodec":"none","acodec":"opus","filesize":7000},
          {"format_id":"313","ext":"webm","vcodec":"vp9","acodec":"none","width":3840,"height":2160,"tbr":80}]}
         """;
 
@@ -203,7 +205,7 @@ public sealed class VideoTests : IDisposable
         var info = VideoSites.ParseInfo(PageJson, hasFfmpeg: true);
         Assert.Equal("My: clip", info.Title);
         Assert.Equal(new[] { 2160, 1080, 360, 0, 0 }, info.Choices.Select(c => c.Height));
-        Assert.Equal(new long[] { 1_001_000, 91_000, 5000, 1000, 1000 }, info.Choices.Select(c => c.SizeEstimate));
+        Assert.Equal(new long[] { 1_001_000, 91_000, 5000, 100 * 245_000 / 8, 1000 }, info.Choices.Select(c => c.SizeEstimate));
         Assert.Equal(new[] { "video", "video", "video", "mp3", "audio" }, info.Choices.Select(c => c.Choice));
 
         // Without ffmpeg only files that already hold picture and sound are offered.
@@ -265,7 +267,7 @@ public sealed class VideoTests : IDisposable
         Assert.Equal(new[] { "Clip 100% v1.5 (1).mp4", "Clip 100% v1.5.mp4" }, new[] { a.FileName, b.FileName }.OrderBy(n => n, StringComparer.Ordinal));
         Assert.Equal(1234, a.TotalSize);
         Assert.Equal(1234, new FileInfo(a.FilePath!).Length);
-        Assert.Contains(fake.Calls, c => c.Contains("res:1080,ext:mp4:m4a"));
+        Assert.Contains(fake.Calls, c => c.Contains("res:1080,fps,vcodec:h264,ext:mp4:m4a"));
         Assert.Equal("https://www.youtube.com/watch?v=a", fake.Calls[0][^1]);
         Assert.Equal("--", fake.Calls[0][^2]);
         Assert.Empty(Directory.GetDirectories(_dir, ".vdm-*"));
@@ -327,6 +329,24 @@ public sealed class VideoTests : IDisposable
             var ex = await Assert.ThrowsAsync<FatalDownloadException>(() => m.Engine.Sites.InspectAsync("https://youtu.be/a", null, null, null, default));
             Assert.Contains("sign-in", ex.Message);
         }
+    }
+
+    [Fact]
+    public async Task SameName_FinishedTogether_KeepsEveryFile()
+    {
+        Directory.CreateDirectory(_dir);
+        var go = new ManualResetEventSlim();
+        var moves = Enumerable.Range(0, 24).Select(i => Task.Factory.StartNew(() =>
+        {
+            var from = Path.Combine(_dir, $"t{i}.vdmpart");
+            File.WriteAllText(from, i.ToString());
+            go.Wait();
+            return FileNameHelper.MoveToUnique(from, _dir, "clip.mp4");
+        }, TaskCreationOptions.LongRunning)).ToList();
+        go.Set();
+        var paths = await Task.WhenAll(moves);
+        Assert.Equal(24, paths.Distinct().Count());
+        Assert.Equal(Enumerable.Range(0, 24), paths.Select(p => int.Parse(File.ReadAllText(p))).Order());
     }
 
     [Fact]

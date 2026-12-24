@@ -286,8 +286,7 @@ public sealed partial class DownloadEngine
         }
 
         // Finished: move the temp file to its final, unique name.
-        var finalPath = FileNameHelper.UniquePath(item.TargetFolder, item.FileName);
-        File.Move(tempPath, finalPath);
+        var finalPath = FileNameHelper.MoveToUnique(tempPath, item.TargetFolder, item.FileName);
         item.FilePath = finalPath;
         item.FileName = Path.GetFileName(finalPath);
         item.CompletedAt = DateTime.Now;

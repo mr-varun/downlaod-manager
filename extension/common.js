@@ -5,6 +5,7 @@ const VDM_DEFAULTS = {
   enabled: true,
   skipNext: false,
   minSizeKB: 0,
+  videoButton: true,    // show "Download this video" on videos in web pages
   catchLargerThanMB: 5, // also catch any other file at least this big; VDM's settings replace it
   extensions: [
     "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "iso", "img",
@@ -114,6 +115,120 @@ function vdmExtensionOf(nameOrUrl) {
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
 }
 
+// ------------------------------------------------------------ videos on web pages
+
+// Sites whose videos only VDM's page reader (yt-dlp) can get. Same list as VideoSites.cs in the app.
+const VDM_VIDEO_HOSTS = [
+  "youtube.com", "youtu.be", "youtube-nocookie.com", "vimeo.com", "dailymotion.com", "dai.ly", "twitch.tv",
+  "facebook.com", "fb.watch", "instagram.com", "twitter.com", "x.com", "tiktok.com", "reddit.com", "v.redd.it",
+  "soundcloud.com", "bilibili.com", "rumble.com", "streamable.com", "ted.com", "vk.com", "ok.ru", "bitchute.com",
+  "odysee.com", "bandcamp.com", "mixcloud.com", "linkedin.com", "pinterest.com", "imgur.com", "9gag.com"
+];
+
+function vdmOnVideoSite(url) {
+  let host;
+  try { host = new URL(url).hostname.toLowerCase(); } catch (_) { return false; }
+  return VDM_VIDEO_HOSTS.some((h) => host === h || host.endsWith("." + h));
+}
+
+/** The address of the YouTube video this page (or embedded player) shows, or "". */
+function vdmYouTubeVideo(url) {
+  let u;
+  try { u = new URL(url); } catch (_) { return ""; }
+  const host = u.hostname.toLowerCase();
+  if (host === "youtu.be") return /^\/[\w-]{6,}/.test(u.pathname) ? url : "";
+  if (!/(^|\.)youtube(-nocookie)?\.com$/.test(host)) return "";
+  if (u.pathname === "/watch") return u.searchParams.get("v") ? "https://www.youtube.com/watch?v=" + encodeURIComponent(u.searchParams.get("v")) : "";
+  const m = /^\/(?:shorts|live|embed)\/([\w-]{6,})/.exec(u.pathname);
+  return m ? "https://www.youtube.com/watch?v=" + m[1] : "";
+}
+
+const VDM_MEDIA_EXT = ["mp4", "webm", "m4v", "mov", "mkv", "flv", "avi", "mp3", "m4a", "ogg", "ogv", "wav", "flac", "aac"];
+const VDM_MIN_MEDIA = 1024 * 1024; // smaller ones are clicks, previews and stream pieces
+
+/**
+ * Is this answer from a web server a video VDM can download? Pure.
+ * info: { url, contentType, contentLength, contentRange }.  Returns { kind, url, ext, size } or null.
+ */
+function vdmMediaFrom(info) {
+  const url = info.url || "";
+  if (!/^https?:/i.test(url)) return null;
+  if (/(^|\.)googlevideo\.com$/i.test(new URL(url).hostname)) return null; // YouTube's pieces: the page itself is offered
+  const mime = vdmMime(info.contentType);
+  const ext = vdmExtensionOf(url);
+  if (mime.includes("mpegurl") || (ext === "m3u8" && mime !== "text/html")) return { kind: "hls", url, ext: "ts", size: 0 };
+  if (mime === "application/dash+xml" || (ext === "mpd" && mime !== "text/html")) return { kind: "site", url, ext: "mp4", size: 0 };
+  if (["ts", "m4s", "cmfv", "cmfa", "aac"].includes(ext) || mime === "video/mp2t") return null; // pieces of a stream
+  const isMedia = /^(video|audio)\//.test(mime) ||
+    (VDM_MEDIA_EXT.includes(ext) && (mime === "" || mime === "application/octet-stream" || mime === "binary/octet-stream"));
+  if (!isMedia) return null;
+  const range = /\/(\d+)\s*$/.exec(info.contentRange || "");
+  const size = range ? Number(range[1]) : Number(info.contentLength) || 0;
+  if (size > 0 && size < VDM_MIN_MEDIA) return null;
+  return { kind: "file", url, ext: VDM_MEDIA_EXT.includes(ext) ? ext : VDM_MIME_EXT[mime] || "mp4", size };
+}
+
+/** Reads what the popup shows from an HLS playlist: qualities, the playlists it lists, length, live or DRM. */
+function vdmReadPlaylist(text, baseUrl) {
+  if (!/^\uFEFF?\s*#EXTM3U/.test(text || "")) return null;
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const abs = (u) => { try { return new URL(u, baseUrl).href; } catch (_) { return ""; } };
+  const out = { master: false, heights: [], children: [], duration: 0, live: false, protected: false };
+  let variant = false;
+  for (const l of lines) {
+    if (l.startsWith("#EXT-X-STREAM-INF:")) {
+      out.master = variant = true;
+      const r = /RESOLUTION=(\d+)x(\d+)/.exec(l);
+      if (r) out.heights.push(Math.min(Number(r[1]), Number(r[2])));
+    } else if (l.startsWith("#EXT-X-MEDIA:") || l.startsWith("#EXT-X-I-FRAME-STREAM-INF:")) {
+      const u = /URI="([^"]+)"/.exec(l);
+      if (u) out.children.push(abs(u[1]));
+    } else if (l.startsWith("#EXTINF:")) out.duration += parseFloat(l.slice(8)) || 0;
+    else if (l.startsWith("#EXT-X-KEY:") && !/METHOD=(NONE|AES-128)/.test(l)) out.protected = true;
+    else if (!l.startsWith("#") && variant) { out.children.push(abs(l)); variant = false; }
+  }
+  out.heights = [...new Set(out.heights)].sort((a, b) => b - a);
+  out.live = !out.master && !lines.some((l) => l.startsWith("#EXT-X-ENDLIST") || l === "#EXT-X-PLAYLIST-TYPE:VOD");
+  return out;
+}
+
+/** The videos worth showing: no single qualities of a stream whose full list is also there, no DRM, newest first. */
+function vdmVisibleMedia(list) {
+  const children = new Set(list.flatMap((m) => m.children || []));
+  return list.filter((m) => !children.has(m.url) && !m.protected).reverse();
+}
+
+/**
+ * What "Download this video" on a page should send to VDM. Pure.
+ * where: { frameUrl, pageUrl, src, frameId }, list: the videos seen in this tab.
+ */
+function vdmPickVideo(where, list) {
+  const yt = vdmYouTubeVideo(where.frameUrl) || vdmYouTubeVideo(where.pageUrl);
+  if (yt) return { kind: "site", url: yt };
+  const src = /^https?:/i.test(where.src || "") ? where.src : "";
+  const seen = vdmVisibleMedia(list);
+  if (src) {
+    const known = seen.find((m) => m.url === src);
+    if (known) return known;
+    if (vdmExtensionOf(src) === "m3u8") return { kind: "hls", url: src };
+    return { kind: "file", url: src, ext: VDM_MEDIA_EXT.includes(vdmExtensionOf(src)) ? vdmExtensionOf(src) : "mp4" };
+  }
+  // On the big video sites the page reader knows the right video better than the traffic does.
+  if (vdmOnVideoSite(where.frameUrl)) return { kind: "site", url: where.frameUrl };
+  const here = seen.filter((m) => m.frameId === where.frameId);
+  const pool = here.length ? here : seen;
+  return pool.find((m) => m.kind === "hls") || pool.find((m) => m.kind === "site") ||
+    [...pool].sort((a, b) => (b.size || 0) - (a.size || 0))[0] ||
+    { kind: "site", url: where.frameUrl || where.pageUrl };
+}
+
+/** A page title as a file name: "(3) My clip - YouTube" becomes "My clip". */
+function vdmVideoName(title) {
+  const t = String(title || "").replace(/^\(\d+\+?\)\s*/, "").replace(/ - YouTube$/, "")
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 150);
+  return t || "video";
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { VDM_DEFAULTS, vdmShouldCatch, vdmFileType, vdmExtensionOf };
+  module.exports = { VDM_DEFAULTS, vdmShouldCatch, vdmFileType, vdmExtensionOf, vdmMediaFrom, vdmReadPlaylist, vdmVisibleMedia, vdmPickVideo, vdmYouTubeVideo, vdmVideoName };
 }

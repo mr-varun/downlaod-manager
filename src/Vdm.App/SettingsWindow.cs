@@ -101,6 +101,20 @@ internal sealed class SettingsWindow : Window
         panel.Children.Add(_integration);
         panel.Children.Add(Ui.Hint($"Extension ID: {ExtensionInfo.Id}"));
 
+        panel.Children.Add(Ui.SectionTitle("Videos"));
+        var tools = Ui.Hint(host.Manager.Engine.Sites.Tools.StatusText);
+        var getTools = new Button { Content = "Get or update the video tools", Padding = new Thickness(12, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
+        getTools.Click += async (_, _) =>
+        {
+            getTools.IsEnabled = false;
+            try { await host.InstallVideoToolsAsync(new Progress<string>(t => tools.Text = t)); }
+            catch (Exception ex) { tools.Text = "Couldn't get the video tools: " + ex.Message; }
+            getTools.IsEnabled = true;
+        };
+        panel.Children.Add(getTools);
+        panel.Children.Add(tools);
+        panel.Children.Add(Ui.Hint("yt-dlp, ffmpeg and Deno, for YouTube and other video sites. If a site stops working, update them here."));
+
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(20, 10, 20, 14) };
         var cancel = Ui.DialogButton("Cancel");
         cancel.IsCancel = true;

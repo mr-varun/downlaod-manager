@@ -89,13 +89,43 @@ internal sealed class AppHost
     public void ShowAddDialog(string? url, string? fileName, string? referrer, string? userAgent, long knownSize = -1,
         IReadOnlyList<BrowserCookie>? cookies = null)
     {
-        var dlg = new AddDownloadWindow(this, url, fileName, referrer, userAgent, knownSize, cookies);
+        // A stream or video page needs the quality list. With a file name the browser already knows it's a file.
+        if (url != null && string.IsNullOrWhiteSpace(fileName) && DownloadManager.KindFor(url) is { } kind)
+        {
+            ShowVideoDialog(url, kind, null, referrer, userAgent, cookies);
+            return;
+        }
+        ShowFront(new AddDownloadWindow(this, url, fileName, referrer, userAgent, knownSize, cookies));
+    }
+
+    public void ShowVideoDialog(string url, string kind, string? title, string? referrer, string? userAgent, IReadOnlyList<BrowserCookie>? cookies) =>
+        ShowFront(new VideoWindow(this, url, kind, title, referrer, userAgent, cookies));
+
+    private void ShowFront(Window dlg)
+    {
         if (Window.IsVisible) dlg.Owner = Window;
         else dlg.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         dlg.Show();
         dlg.Activate();
         dlg.Topmost = true;
         dlg.Topmost = false;
+    }
+
+    private Task? _toolsInstall;
+
+    /// <summary>Gets the missing video tools and the newest yt-dlp. A second call joins the one that is running.</summary>
+    public Task InstallVideoToolsAsync(IProgress<string> progress)
+    {
+        if (_toolsInstall is { IsCompleted: false })
+        {
+            progress.Report("The video tools are already being downloaded…");
+            return _toolsInstall;
+        }
+        return _toolsInstall = Task.Run(async () =>
+        {
+            using var http = DownloadEngine.CreateHttpClient();
+            await Manager.Engine.Sites.Tools.InstallAsync(http, progress, updateYtDlp: true, _ipcCts.Token);
+        });
     }
 
     public void ShowOrganizer()
@@ -252,6 +282,11 @@ internal sealed class AppHost
             case "add":
                 if (string.IsNullOrWhiteSpace(req.Url) || !IsHttpUrl(req.Url))
                     return new IpcResponse { Ok = false, Error = "Only http and https links can be downloaded." };
+                if (req.Media is MediaKinds.Hls or MediaKinds.Site)
+                {
+                    await _app.Dispatcher.InvokeAsync(() => ShowVideoDialog(req.Url, req.Media, req.Title, req.Referrer, req.UserAgent, req.Cookies));
+                    return ok;
+                }
                 if (req.Source == "browser")
                 {
                     // The browser only cancels its own download once VDM says yes, so check first that
@@ -300,13 +335,14 @@ internal sealed class AppHost
     private void AddFromBrowser(IpcRequest req)
     {
         var name = string.IsNullOrWhiteSpace(req.FileName) ? null : Path.GetFileName(req.FileName.Replace('\\', '/').Split('/').Last());
-        if (Settings.ShowAddDialogForBrowser)
+        bool isVideo = name == null && DownloadManager.KindFor(req.Url!) != null;
+        if (Settings.ShowAddDialogForBrowser || isVideo)
         {
             ShowAddDialog(req.Url, name, req.Referrer, req.UserAgent, req.FileSize ?? -1, req.Cookies);
         }
         else
         {
-            var item = Manager.Add(req.Url!, new AddOptions { FileName = name, Referrer = req.Referrer, UserAgent = req.UserAgent, KnownSize = req.FileSize ?? -1, Cookies = req.Cookies });
+            var item = Manager.Add(req.Url!, new AddOptions { FileName = name, Referrer = req.Referrer, UserAgent = req.UserAgent, KnownSize = req.FileSize ?? -1, Cookies = req.Cookies, Kind = MediaKinds.File });
             _tray?.ShowBalloonTip(3000, "Download started", item.FileName, Forms.ToolTipIcon.Info);
         }
     }

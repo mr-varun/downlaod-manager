@@ -126,8 +126,7 @@ public sealed partial class DownloadEngine
             await DownloadPiecesAsync(item, http, media, handle, written, mapBytes, done, settings, ct).ConfigureAwait(false);
         }
 
-        var finalPath = FileNameHelper.UniquePath(item.TargetFolder, item.FileName);
-        File.Move(tempPath, finalPath);
+        var finalPath = FileNameHelper.MoveToUnique(tempPath, item.TargetFolder, item.FileName);
         item.FilePath = finalPath;
         item.FileName = Path.GetFileName(finalPath);
         item.TotalSize = new FileInfo(finalPath).Length;

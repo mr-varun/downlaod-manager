@@ -16,3 +16,9 @@ button.link { background: none; border: none; color: #2563eb; padding: 0; }
 .types { font-size: 12px; color: #374151; line-height: 1.5; }
 .hint { font-size: 11px; color: #6b7280; margin-top: 4px; }
 footer { margin-top: 14px; border-top: 1px solid #e5e7eb; padding-top: 8px; text-align: right; }
+
+[hidden] { display: none !important; }
+.video { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.video-text { flex: 1; min-width: 0; }
+.video-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.video button { flex: none; }

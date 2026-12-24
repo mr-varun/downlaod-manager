@@ -9,6 +9,7 @@ chrome.runtime.onInstalled.addListener(() => {
     chrome.contextMenus.create({ id: "vdm-link", title: "Download with VDM", contexts: ["link"] });
     chrome.contextMenus.create({ id: "vdm-media", title: "Download this with VDM", contexts: ["video", "audio", "image"] });
     chrome.contextMenus.create({ id: "vdm-all", title: "Download all file links on this page with VDM", contexts: ["page"] });
+    chrome.contextMenus.create({ id: "vdm-video", title: "Download the video on this page with VDM", contexts: ["page", "video", "frame"] });
   });
   vdmSend({ action: "ping" }).then(syncFromApp);
 });
@@ -19,6 +20,12 @@ chrome.runtime.onStartup.addListener(() => {
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   const referrer = info.pageUrl || (tab && tab.url) || "";
+  // Players often feed the video in pieces (a blob: address): then VDM looks for the real stream.
+  const pieces = info.menuItemId === "vdm-media" && info.mediaType !== "image" && !/^https?:/i.test(info.srcUrl || "");
+  if ((info.menuItemId === "vdm-video" || pieces) && tab && tab.id !== undefined) {
+    await downloadVideoOnPage(tab, { frameUrl: info.frameUrl || referrer, pageUrl: referrer, src: info.srcUrl, frameId: info.frameId || 0 });
+    return;
+  }
   if (info.menuItemId === "vdm-link" || info.menuItemId === "vdm-media") {
     const url = info.menuItemId === "vdm-link" ? info.linkUrl : info.srcUrl;
     if (!/^https?:/i.test(url || "")) {
@@ -101,6 +108,106 @@ async function maybeHandOver(item) {
   try { await chrome.downloads.erase({ id: item.id }); } catch (_) {}
   return true;
 }
+
+// ------------------------------------------------------------ videos on web pages
+
+// The videos seen in each tab, kept in session storage because the browser stops this worker when idle.
+const mediaKey = (tabId) => "media:" + tabId;
+let mediaQueue = Promise.resolve(); // one change at a time, in the order things happened
+
+async function tabMedia(tabId) {
+  const key = mediaKey(tabId);
+  return (await chrome.storage.session.get(key))[key] || [];
+}
+
+function changeMedia(tabId, change) {
+  mediaQueue = mediaQueue.then(async () => {
+    const list = change(await tabMedia(tabId));
+    if (!list) return;
+    await chrome.storage.session.set({ [mediaKey(tabId)]: list.slice(-60) });
+    await showBadge(tabId, list);
+  }).catch(() => {});
+  return mediaQueue;
+}
+
+async function showBadge(tabId, list) {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    const n = vdmVisibleMedia(list).length || (vdmYouTubeVideo(tab.url || "") ? 1 : 0);
+    await chrome.action.setBadgeBackgroundColor({ tabId, color: "#DC2626" });
+    await chrome.action.setBadgeText({ tabId, text: n ? String(n) : "" });
+  } catch (_) { /* the tab is gone */ }
+}
+
+chrome.webRequest.onHeadersReceived.addListener((d) => {
+  if (d.tabId < 0) return;
+  if (d.type === "main_frame") { changeMedia(d.tabId, () => []); return; }
+  if (d.statusCode < 200 || d.statusCode > 299) return;
+  const header = (name) => (d.responseHeaders || []).find((h) => h.name.toLowerCase() === name)?.value || "";
+  const media = vdmMediaFrom({
+    url: d.url, contentType: header("content-type"), contentLength: header("content-length"), contentRange: header("content-range")
+  });
+  if (!media) return;
+  media.frameId = d.frameId;
+  media.referrer = d.documentUrl || d.initiator || "";
+  let isNew = false;
+  changeMedia(d.tabId, (list) => {
+    if (list.some((m) => m.url === media.url)) return null;
+    isNew = true;
+    return [...list, media];
+  }).then(() => { if (isNew && media.kind === "hls") describeStream(d.tabId, media.url); });
+}, { urls: ["http://*/*", "https://*/*"], types: ["main_frame", "xmlhttprequest", "media", "object", "other"] }, ["responseHeaders"]);
+
+/** Reads a stream's playlist for the popup (qualities, length). When the site refuses, the stream is still listed. */
+async function describeStream(tabId, url) {
+  try {
+    const resp = await fetch(url, { credentials: "include" });
+    const info = resp.ok ? vdmReadPlaylist((await resp.text()).slice(0, 2000000), resp.url || url) : null;
+    if (info) await changeMedia(tabId, (list) => list.map((m) => (m.url === url ? { ...m, ...info } : m)));
+  } catch (_) { /* not readable from here */ }
+}
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  mediaQueue = mediaQueue.then(() => chrome.storage.session.remove(mediaKey(tabId))).catch(() => {});
+});
+
+// YouTube changes videos without loading a new page.
+chrome.tabs.onUpdated.addListener((tabId, change) => {
+  if (change.url || change.status === "complete") tabMedia(tabId).then((list) => showBadge(tabId, list));
+});
+
+async function downloadVideoOnPage(tab, where) {
+  const resp = await sendVideo(tab, vdmPickVideo(where, await tabMedia(tab.id)), where.frameUrl);
+  if (!resp.ok) notify("VDM didn't take the video", explain(resp));
+  return resp;
+}
+
+async function sendVideo(tab, media, frameUrl) {
+  const referrer = media.referrer || frameUrl || tab.url || "";
+  const message = {
+    action: "add", url: media.url, media: media.kind, title: vdmVideoName(tab.title), referrer,
+    userAgent: navigator.userAgent, source: "video",
+    cookies: tab.incognito ? [] : await vdmCookiesFor([media.url, referrer])
+  };
+  if (media.kind === "file") {
+    message.filename = `${message.title}.${media.ext || "mp4"}`;
+    if (media.size > 0) message.fileSize = media.size;
+  }
+  return vdmSend(message);
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (sender.id !== chrome.runtime.id) return undefined;
+  if (msg?.type === "vdmVideo" && sender.tab) { // the button on a video
+    downloadVideoOnPage(sender.tab, { frameUrl: sender.url, pageUrl: sender.tab.url, src: msg.src, frameId: sender.frameId }).then(reply);
+    return true;
+  }
+  if (msg?.type === "vdmPopupVideo" && !sender.tab) { // a video in the popup's list
+    chrome.tabs.get(msg.tabId).then((tab) => sendVideo(tab, msg.media, tab.url)).then(reply, () => reply({ ok: false, error: "The tab is closed" }));
+    return true;
+  }
+  return undefined;
+});
 
 // ------------------------------------------------------------ helpers
 

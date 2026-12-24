@@ -136,6 +136,24 @@ public static class FileNameHelper
         }
     }
 
+    /// <summary>
+    /// Moves a finished download to its final name without replacing anything, and returns that name.
+    /// Two downloads with the same name can finish together, so a name taken in between is tried again.
+    /// </summary>
+    public static string MoveToUnique(string from, string folder, string fileName)
+    {
+        while (true)
+        {
+            var target = UniquePath(folder, fileName);
+            try
+            {
+                File.Move(from, target);
+                return target;
+            }
+            catch (IOException) when (File.Exists(target) && File.Exists(from)) { }
+        }
+    }
+
     public static bool MatchesExtensionList(string? fileNameOrUrl, IEnumerable<string> extensions)
     {
         if (string.IsNullOrEmpty(fileNameOrUrl)) return false;

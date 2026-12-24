@@ -29,6 +29,7 @@ internal sealed class AddDownloadWindow : Window
     private bool _probed;
     private bool _settingName;
     private long _knownSize;
+    private readonly bool _plainFile; // the browser handed over a real file, whatever its link looks like
 
     public AddDownloadWindow(AppHost host, string? url, string? fileName, string? referrer, string? userAgent, long knownSize,
         IReadOnlyList<BrowserCookie>? cookies = null)
@@ -38,6 +39,7 @@ internal sealed class AddDownloadWindow : Window
         _referrer = referrer;
         _userAgent = userAgent;
         _knownSize = knownSize;
+        _plainFile = !string.IsNullOrWhiteSpace(fileName);
         Ui.ApplyWindowDefaults(this);
         Title = "Add download - " + AppInfo.Name;
         Width = 600;
@@ -129,6 +131,13 @@ internal sealed class AddDownloadWindow : Window
             _info.Text = url.Length == 0 ? "" : "Enter an http or https link.";
             return;
         }
+        if (!_plainFile && DownloadManager.KindFor(url) is { } kind)
+        {
+            // A stream or video page was typed or pasted: continue in the window with the quality list.
+            _host.ShowVideoDialog(url, kind, null, _referrer, _userAgent, _cookies);
+            Close();
+            return;
+        }
         var cts = _probeCts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         _info.Text = "Checking the link…";
         _info.Foreground = Ui.Muted;
@@ -191,6 +200,7 @@ internal sealed class AddDownloadWindow : Window
                 UserAgent = _userAgent,
                 Cookies = _cookies,
                 KnownSize = _knownSize,
+                Kind = _plainFile ? MediaKinds.File : null,
                 StartNow = startNow,
             });
             Close();
