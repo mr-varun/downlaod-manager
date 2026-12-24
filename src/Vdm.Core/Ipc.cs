@@ -20,6 +20,10 @@ public sealed class IpcRequest
     [JsonPropertyName("fileSize")] public long? FileSize { get; set; }
     [JsonPropertyName("mime")] public string? Mime { get; set; }
     [JsonPropertyName("source")] public string? Source { get; set; }
+    /// <summary>For videos the extension found: "hls", "site" (a page for yt-dlp) or "file".</summary>
+    [JsonPropertyName("media")] public string? Media { get; set; }
+    /// <summary>The page's title, used as the video's file name.</summary>
+    [JsonPropertyName("title")] public string? Title { get; set; }
     /// <summary>The browser's cookies for the link, so downloads that need a sign-in work. Never saved to disk.</summary>
     [JsonPropertyName("cookies")] public List<BrowserCookie>? Cookies { get; set; }
 }

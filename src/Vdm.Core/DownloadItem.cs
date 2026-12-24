@@ -4,6 +4,15 @@ using System.Text.Json.Serialization;
 
 namespace Vdm.Core;
 
+/// <summary>The kinds of video download (see <see cref="DownloadItem.Kind"/>).</summary>
+public static class MediaKinds
+{
+    /// <summary>A plain file, also when the link looks like a video page (used for downloads the browser hands over).</summary>
+    public const string File = "file";
+    public const string Hls = "hls";
+    public const string Site = "site";
+}
+
 /// <summary>
 /// One download. Persistent fields are saved to disk so a download can resume after the app restarts;
 /// the rest are live values shown in the download list.
@@ -56,6 +65,28 @@ public sealed class DownloadItem : INotifyPropertyChanged
     public DateTimeOffset? LastModified { get; set; }
 
     public List<Segment> Segments { get; set; } = new();
+
+    // ---- videos -------------------------------------------------------------
+    /// <summary>Null for a normal file, <see cref="MediaKinds.Hls"/> for a stream VDM joins itself,
+    /// <see cref="MediaKinds.Site"/> for a video page that yt-dlp reads (YouTube and others).</summary>
+    public string? Kind { get; set; }
+
+    /// <summary>HLS: the playlist of the chosen quality, once known.</summary>
+    public string? MediaPlaylistUrl { get; set; }
+
+    /// <summary>Chosen picture quality (1080 for 1080p); 0 = the best there is.</summary>
+    public int MediaHeight { get; set; }
+
+    /// <summary>Video pages: "video", "mp3" (sound only, as MP3) or "audio" (sound only, as sent).</summary>
+    public string? MediaChoice { get; set; }
+
+    private int _mediaPartsTotal;
+    public int MediaPartsTotal { get => _mediaPartsTotal; set { if (Set(ref _mediaPartsTotal, value)) RaiseDisplay(); } }
+
+    private int _mediaPartsDone;
+    public int MediaPartsDone { get => _mediaPartsDone; set => Set(ref _mediaPartsDone, value); }
+
+    [JsonIgnore] public bool IsMedia => Kind is MediaKinds.Hls or MediaKinds.Site;
 
     private DownloadStatus _status = DownloadStatus.Queued;
     public DownloadStatus Status
@@ -114,6 +145,7 @@ public sealed class DownloadItem : INotifyPropertyChanged
         get
         {
             if (Status == DownloadStatus.Completed) return 100;
+            if (Kind == MediaKinds.Hls && MediaPartsTotal > 0) return Math.Min(100, MediaPartsDone * 100.0 / MediaPartsTotal);
             if (TotalSize <= 0) return 0;
             return Math.Min(100, Downloaded * 100.0 / TotalSize);
         }
@@ -122,15 +154,15 @@ public sealed class DownloadItem : INotifyPropertyChanged
     [JsonIgnore]
     public string ProgressText =>
         Status == DownloadStatus.Completed ? "100%" :
-        TotalSize > 0 ? Progress.ToString("0.0") + "%" :
+        TotalSize > 0 || (Kind == MediaKinds.Hls && MediaPartsTotal > 0) ? Progress.ToString("0.0") + "%" :
         Downloaded > 0 ? Format.Bytes(Downloaded) : "";
 
     [JsonIgnore] public string SpeedText => Status.IsActive() ? Format.Speed(Speed) : "";
 
     [JsonIgnore]
     public TimeSpan? TimeLeft =>
-        Status.IsActive() && Speed > 1 && TotalSize > 0
-            ? TimeSpan.FromSeconds(Math.Max(0, TotalSize - Downloaded) / Speed)
+        Status.IsActive() && Speed > 1 && TotalSize > 0 && Downloaded < TotalSize
+            ? TimeSpan.FromSeconds((TotalSize - Downloaded) / Speed)
             : null;
 
     [JsonIgnore] public string TimeLeftText => Format.Duration(TimeLeft);
@@ -141,6 +173,8 @@ public sealed class DownloadItem : INotifyPropertyChanged
         DownloadStatus.Queued => "Queued",
         DownloadStatus.Connecting => string.IsNullOrEmpty(RetryNote) ? "Connecting…" : RetryNote,
         DownloadStatus.Downloading => !string.IsNullOrEmpty(RetryNote) ? RetryNote :
+                                      !string.IsNullOrEmpty(Stage) ? Stage :
+                                      Kind == MediaKinds.Hls && MediaPartsTotal > 0 ? $"Video piece {MediaPartsDone} of {MediaPartsTotal}" :
                                       ActiveConnections > 1 ? $"Downloading ({ActiveConnections} parts)" : "Downloading",
         DownloadStatus.Paused => "Paused",
         DownloadStatus.Completed => "Complete",
@@ -150,6 +184,10 @@ public sealed class DownloadItem : INotifyPropertyChanged
     };
 
     [JsonIgnore] public string AddedText => AddedAt.ToString("dd MMM yyyy HH:mm");
+
+    /// <summary>A short note in the status line while VDM is doing something other than downloading bytes.</summary>
+    private string _stage = "";
+    [JsonIgnore] public string Stage { get => _stage; internal set { if (Set(ref _stage, value)) OnPropertyChanged(nameof(StatusText)); } }
 
     [JsonIgnore] public string ResumeText => !Probed ? "" : SupportsRange ? "Yes" : "No";
 

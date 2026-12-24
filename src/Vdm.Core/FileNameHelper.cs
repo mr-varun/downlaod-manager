@@ -105,6 +105,23 @@ public static class FileNameHelper
         return result;
     }
 
+    private static readonly HashSet<string> MediaExtensions = new(StringComparer.OrdinalIgnoreCase)
+        { ".m3u8", ".m3u", ".mpd", ".ts", ".mp4", ".m4v", ".webm", ".mkv", ".mov", ".flv", ".mp3", ".m4a", ".opus", ".php", ".html", ".htm" };
+
+    /// <summary>The name without a video, playlist or page extension; other dots ("Part 1.5") are kept.</summary>
+    public static string MediaStem(string name)
+    {
+        var ext = Path.GetExtension(name);
+        return MediaExtensions.Contains(ext) ? name[..^ext.Length] : name;
+    }
+
+    /// <summary>Gives a video's name the right extension: "master.m3u8" becomes "master.ts", "Part 1.5" becomes "Part 1.5.ts".</summary>
+    public static string WithExtension(string name, string extension)
+    {
+        var stem = MediaStem(name);
+        return (stem.Trim().Length == 0 ? "video" : stem) + extension;
+    }
+
     /// <summary>Returns a path that doesn't exist yet: "file.zip", "file (1).zip", "file (2).zip"...</summary>
     public static string UniquePath(string folder, string fileName)
     {

@@ -30,7 +30,7 @@ internal sealed class RangeNotSupportedException : Exception
 /// writes each part straight to its place in a temp file, retries network errors, and falls back to one
 /// stream when the server doesn't support ranges.
 /// </summary>
-public sealed class DownloadEngine
+public sealed partial class DownloadEngine
 {
     public const int BufferSize = 128 * 1024;
     public const string TempExtension = ".vdmpart";
@@ -47,6 +47,9 @@ public sealed class DownloadEngine
     /// <summary>First retry delay; doubles each attempt up to <see cref="MaxRetryDelay"/>.</summary>
     public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(1);
     public TimeSpan MaxRetryDelay { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Video pages (YouTube and others), downloaded with yt-dlp.</summary>
+    public VideoSites Sites { get; set; } = new();
 
     /// <summary>Raised whenever the segment layout changes (e.g. a part was split) so state can be saved.</summary>
     public event Action<DownloadItem>? StateChanged;
@@ -198,12 +201,19 @@ public sealed class DownloadEngine
         item.RetryNote = "";
         item.Status = DownloadStatus.Connecting;
 
+        if (item.Kind == MediaKinds.Site)
+        {
+            await Sites.RunAsync(item, settings, i => StateChanged?.Invoke(i), ct).ConfigureAwait(false);
+            return;
+        }
+
         var jar = BuildCookies(item.Cookies);
         var http = jar == null ? _http : CreateHttpClient(jar);
         var first = new FirstResponse();
         try
         {
-            await RunCoreAsync(item, http, first, settings, ct).ConfigureAwait(false);
+            if (item.Kind == MediaKinds.Hls) await RunHlsAsync(item, http, settings, ct).ConfigureAwait(false);
+            else await RunCoreAsync(item, http, first, settings, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -335,6 +345,12 @@ public sealed class DownloadEngine
         if (item.TargetFolder == null) return;
         try
         {
+            if (item.Kind == MediaKinds.Site)
+            {
+                var dir = VideoSites.TempDirFor(item, item.TargetFolder);
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+                return;
+            }
             var p = TempPathFor(item, item.TargetFolder);
             if (File.Exists(p)) File.Delete(p);
         }

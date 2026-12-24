@@ -11,6 +11,12 @@ public sealed class AddOptions
     public long KnownSize { get; init; } = -1;
     public bool StartNow { get; init; } = true;
     public IReadOnlyList<BrowserCookie>? Cookies { get; init; }
+
+    /// <summary>For videos: <see cref="MediaKinds"/>. Null lets <see cref="DownloadManager.Add"/> decide from the link.</summary>
+    public string? Kind { get; init; }
+    public string? MediaPlaylistUrl { get; init; }
+    public int MediaHeight { get; init; }
+    public string? MediaChoice { get; init; }
 }
 
 /// <summary>
@@ -113,6 +119,10 @@ public sealed class DownloadManager : IDisposable
             item.FileName = FileNameHelper.Sanitize(FileNameHelper.FromUrl(uri) ?? "download");
         }
         if (options.KnownSize > 0) item.TotalSize = options.KnownSize;
+        item.Kind = options.Kind == MediaKinds.File ? null : options.Kind ?? KindFor(item.Url);
+        item.MediaPlaylistUrl = options.MediaPlaylistUrl;
+        item.MediaHeight = options.MediaHeight;
+        item.MediaChoice = options.MediaChoice;
 
         lock (_gate) _items.Add(item);
         ItemAdded?.Invoke(item);
@@ -120,6 +130,10 @@ public sealed class DownloadManager : IDisposable
         Pump();
         return item;
     }
+
+    /// <summary>Streams and video pages need their own way of downloading; everything else is a normal file.</summary>
+    public static string? KindFor(string url) =>
+        HlsPlaylist.LooksLikeHls(url) ? MediaKinds.Hls : VideoSites.IsVideoPage(url) ? MediaKinds.Site : null;
 
     private static string SafeFullPath(string p)
     {
@@ -180,6 +194,8 @@ public sealed class DownloadManager : IDisposable
         DownloadEngine.DeleteTemp(item);
         lock (item.SyncRoot) item.Segments.Clear();
         item.Probed = false;
+        item.MediaPartsDone = 0;
+        item.MediaPartsTotal = 0;
         item.FilePath = null;
         item.CompletedAt = null;
         item.RecalculateDownloaded();
