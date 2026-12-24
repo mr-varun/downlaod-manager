@@ -9,22 +9,22 @@ VDM (Varsha Download Manager) is an IDM-style download manager for Windows: a C#
 - The source is in this folder (moved up from `download-manager-cs/` on 2026-12-25); all commands below run from here.
 - `README.md`: the GitHub front page, with the full feature list and install steps. `build.ps1` copies it into the release.
 - `VDM-windows-x64/`: a built release (exes, plus copies of `extension/`, the install scripts and the README). Don't edit it; `scripts\build.ps1` makes the same set of files in `publish\VDM`.
-- `download-manager-cs.zip`: a 66 MB archive of the original source (git-ignored).
+- `VDM-windows-x64.zip`: the zipped release, ready for GitHub Releases (git-ignored). Check its version before publishing: it is not remade by `build.ps1`.
 
-Git root is this folder (branch `main`, **public** GitHub `mr-varun/downlaod-manager`; push only when Varun says so). `VDM-windows-x64*/` and the zip are git-ignored; `VDM-windows-x64-old/` is the original release from before 2026-12-20.
+Git root is this folder (branch `main`, **public** GitHub `mr-varun/downlaod-manager`; push only when Varun says so). `VDM-windows-x64*/` and the zip are git-ignored.
 
 ## Commands
 
-This PC has the .NET 6 and 10 SDKs but no .NET 8 runtime. Building works as is, but the tests abort with "missing framework" unless roll-forward is on:
+This PC has the .NET 6 and 10 SDKs and the .NET 8 runtime, so building and testing work as is:
 
 ```bash
 dotnet build Vdm.sln
-DOTNET_ROLL_FORWARD=Major dotnet test tests/Vdm.Core.Tests
-DOTNET_ROLL_FORWARD=Major dotnet test tests/Vdm.Core.Tests --filter "FullyQualifiedName~PauseAndResume"   # one test
+dotnet test tests/Vdm.Core.Tests
+dotnet test tests/Vdm.Core.Tests --filter "FullyQualifiedName~PauseAndResume"   # one test
 node --test tests/extension                                 # the extension's catch rule (common.js)
 ```
 
-In PowerShell, set `$env:DOTNET_ROLL_FORWARD='Major'` first.
+On a PC without the .NET 8 runtime the tests abort with "missing framework": set `DOTNET_ROLL_FORWARD=Major` first.
 
 Release build (self-contained single-file exes in `publish\VDM`):
 
