@@ -171,6 +171,8 @@ public sealed class EngineTests : IDisposable
         _server.AddFile("version.bin", newData);
         (_server.ETag, _server.LastModified) = (etag2, modified2);
         _server.ThrottleBytesPerSecond = 0;
+        // The server may still push a last chunk into a connection the first app just closed; don't count that.
+        await WaitUntil(() => Volatile.Read(ref _server.ConcurrentNow) == 0);
         long servedBefore = Interlocked.Read(ref _server.BytesServed);
         var second = NewManager(s => s.ConnectionsPerDownload = 4, state);
         second.Load();
