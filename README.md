@@ -17,6 +17,11 @@ Chrome, Edge and Brave that hands downloads over to it, the way IDM does.
   If the file changed on the server in the meantime, VDM starts it again instead of mixing old and new parts.
 - **Sign-in downloads:** the extension passes the browser's cookies for the link, so files behind a
   sign-in download in VDM too. Cookies are only kept in memory and only sent to their own site.
+- **Videos from web pages:** point at a video and click **Download this video**, or pick one from the
+  extension's popup. Choose the quality (up to 4K where the site has it) or sound only (MP3, M4A).
+  - Streams (HLS, `.m3u8`): VDM downloads the pieces in parallel, unlocks standard AES-128 ones and joins them.
+  - YouTube and over a thousand other sites: through [yt-dlp](https://github.com/yt-dlp/yt-dlp).
+  - Not possible: copy-protected (DRM) videos such as Netflix, and live streams while they run.
 - **Fast start:** the first request already downloads the first part; no extra "just asking" request.
 - **Retries by itself:** network drops, timeouts and server errors (5xx, 429) are retried with back-off.
   Errors that won't go away (404, 403) stop straight away with a clear message.
@@ -49,8 +54,10 @@ Chrome, Edge and Brave that hands downloads over to it, the way IDM does.
 - Catches downloads of the file types you choose (zip, exe, mp4, pdf and more), and any other file over
   5 MB (you can change this), and hands them to VDM,
   with the real file name, size and page address. The browser's own download is cancelled.
-- Before taking a download, VDM checks it can reach the file. Downloads that need your browser sign-in
-  stay in the browser, so nothing is lost.
+- Before taking a download, VDM checks it can reach the file. If it can't, the download stays in the
+  browser, so nothing is lost.
+- Shows **Download this video** on videos under the mouse (can be turned off in the popup), counts the
+  videos of a page on its icon, and lists them in the popup.
 - Right-click a link, video, audio or image: **Download with VDM**.
 - Right-click a page: **Download all file links on this page with VDM**.
 - Toolbar popup: turn catching on or off, let the next download stay in the browser, paste a link,
@@ -73,12 +80,25 @@ time because the app isn't signed: choose **More info > Run anyway**.
 
 To remove it, run `uninstall.ps1` in %LOCALAPPDATA%\Programs\VDM (your downloaded files stay).
 
+## Video tools
+
+YouTube and other video sites need three free programs: yt-dlp (reads the page), ffmpeg (joins picture and
+sound) and Deno (runs YouTube's player code). They are not part of VDM: the first time you need them, VDM
+offers to download them from their official GitHub releases (about 155 MB), checks each against its
+published SHA-256 checksum, and keeps them in %LOCALAPPDATA%\VDM\tools. When a site stops working, use
+**Settings > Videos > Get or update the video tools**.
+
+YouTube is read without your sign-in first; your cookies are only used when YouTube asks for a sign-in.
+Download only videos you have the right to save, and check the site's terms: YouTube's don't allow
+downloading unless the site offers it or you have permission.
+
 ## Where things are kept
 
 - Settings: %LOCALAPPDATA%\VDM\settings.json
 - Download list and resume data: %LOCALAPPDATA%\VDM\downloads.json
 - If the download list is ever damaged, VDM keeps it as downloads.json.damaged-<time> and starts a new one
-- Partly downloaded files sit next to the final file as `name.<id>.vdmpart` until they finish.
+- Partly downloaded files sit next to the final file as `name.<id>.vdmpart` until they finish
+  (videos from sites: in a hidden folder `.vdm-<id>`).
 - Problems are logged to %LOCALAPPDATA%\VDM\error.log
 
 ## Build from source
@@ -86,7 +106,7 @@ To remove it, run `uninstall.ps1` in %LOCALAPPDATA%\Programs\VDM (your downloade
 Needs the .NET 8 SDK or newer. Run these commands in the repository folder.
 
 ```
-dotnet test tests/Vdm.Core.Tests           # 49 tests, runs on Windows, Linux or macOS
+dotnet test tests/Vdm.Core.Tests           # 79 tests, runs on Windows, Linux or macOS
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1   # Windows: builds publish\VDM
 ```
 

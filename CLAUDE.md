@@ -50,6 +50,8 @@ VDM.exe: AppHost.HandleRequestAsync -> DownloadManager -> DownloadEngine
 
 - **Vdm.Core** has no UI or Windows-only code; the tests cover only this project.
   - `DownloadManager` owns the list, the queue (`Pump`), speed sampling and saving `downloads.json`.
+  - `DownloadEngine.Hls.cs` + `HlsPlaylist` download HLS streams: a window of pieces in parallel, written in order; `Segments[0].Downloaded` and `MediaPartsDone` mark the last whole piece for resume.
+  - `VideoSites` runs yt-dlp for video pages (`Kind = "site"`), in a hidden `.vdm-<id>` folder; `MediaTools` downloads yt-dlp, ffmpeg and Deno into `%LOCALAPPDATA%\VDM\tools`. Tests replace yt-dlp through `IToolRunner`.
   - `DownloadEngine` runs one download: probe with `Range: bytes=0-0`, split into segments, write each part at its offset in a `.vdmpart` file, then move it to a unique final name.
 - **Vdm.App** is WPF written in C# only, with no XAML. Shared colours, icons, flat rounded buttons (`FlatButton`, built from code templates) and the list columns are in `Ui.cs`; inside the `Ui` class `Border` is a colour, so the control is written `System.Windows.Controls.Border`. `AppHost` owns everything that lives as long as the app (manager, tray, pipe server, clipboard). WinForms is used only for the tray icon and folder picker.
 - **Vdm.NativeHost** is published trimmed, so its JSON must go through the source-generated `IpcJsonContext`, not reflection.
@@ -64,6 +66,10 @@ VDM.exe: AppHost.HandleRequestAsync -> DownloadManager -> DownloadEngine
 - **Locks:** cancel a download outside `DownloadManager._gate`, because cancelling can run its clean-up code on the same thread.
 - **Browser hand-over:** the extension cancels the browser's download only after VDM answers `ok`. For `source: "browser"`, VDM first checks that it can get the file without the browser's cookies (an HTML page or a fatal error means "no"), so downloads that need a sign-in stay in the browser.
 
+- **Videos:** `DownloadManager.KindFor(url)` decides file / hls / site. Downloads caught by the browser pass `MediaKinds.File`, so a real file never goes to yt-dlp. DRM (SAMPLE-AES, `has_drm`) is refused, never worked around. YouTube is inspected without cookies first.
+- **Finished files:** move them with `FileNameHelper.MoveToUnique`; checking the name and moving separately loses a race when two downloads end together.
+- **Video button (`extension/video.js`):** only a trusted click may send anything; web pages must not be able to trigger VDM.
+
 ### Things to change together
 
 | Change | Places |
@@ -73,8 +79,11 @@ VDM.exe: AppHost.HandleRequestAsync -> DownloadManager -> DownloadEngine
 | Native host name or browser registry keys | `AppInfo` in `Ipc.cs`, `WindowsIntegration.cs`, `extension/common.js`, `install.ps1`, `uninstall.ps1` |
 | Default file types to catch | `AppSettings.CaptureExtensions`, `VDM_DEFAULTS` in `extension/common.js` (the app's list replaces it after the first successful message) |
 | New extension message field | `IpcRequest` too: the native host re-serializes messages, so unknown fields are dropped |
+| Known video sites | `KnownVideoHosts` in `VideoSites.cs`, `VDM_VIDEO_HOSTS` in `extension/common.js` |
 | New setting | `AppSettings`, and `SettingsWindow.Save()`, which builds a new `AppSettings`: a property missing there goes back to its default on every save |
 
 ### Running a dev build
+
+Set `VDM_TEST_DIR` to a folder to run a test copy next to the installed one: own data, tools, mutex and pipe, and no registry changes. `VDM.NativeHost.exe` started with the same variable talks to that copy. Without it:
 
 A dev build uses the same data as the installed copy: `%LOCALAPPDATA%\VDM` (`settings.json`, `downloads.json`, `error.log`). Only one copy can run, so if VDM is already in the tray, a new one passes its link over and exits. On start the app also rewrites the "start with Windows" registry entry from the settings, and, if `VDM.NativeHost.exe` is next to it, points the browsers' native host to its own folder.

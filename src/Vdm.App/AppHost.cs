@@ -54,6 +54,7 @@ internal sealed class AppHost
         Settings.Save(WindowsIntegration.SettingsPath);
 
         Manager = new DownloadManager(Settings, WindowsIntegration.StatePath);
+        Manager.Engine.Sites.Tools = new MediaTools(Path.Combine(WindowsIntegration.DataDir, "tools"));
         Window = new MainWindow(this);
         Manager.Load();
         Manager.DownloadCompleted += item => _app.Dispatcher.BeginInvoke(() => OnCompleted(item));

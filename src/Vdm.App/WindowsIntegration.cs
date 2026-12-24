@@ -11,7 +11,7 @@ namespace Vdm.App;
 /// <summary>Windows-specific pieces: known folders, start with Windows, browser hosts, sleep, Explorer.</summary>
 internal static class WindowsIntegration
 {
-    public static string DataDir { get; } =
+    public static string DataDir { get; } = AppInfo.TestDir ??
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VDM");
 
     public static string SettingsPath => Path.Combine(DataDir, "settings.json");
@@ -49,6 +49,7 @@ internal static class WindowsIntegration
 
     public static void SetStartWithWindows(bool enabled)
     {
+        if (AppInfo.TestDir != null) return;
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
         if (enabled) key.SetValue(AppInfo.Name, $"\"{ExePath}\" --background");
         else if (key.GetValue(AppInfo.Name) != null) key.DeleteValue(AppInfo.Name, false);
@@ -73,6 +74,7 @@ internal static class WindowsIntegration
     /// </summary>
     public static bool RegisterBrowserHost(out string message)
     {
+        if (AppInfo.TestDir != null) { message = "Test copy: the browser setup is left alone."; return false; }
         try
         {
             if (!File.Exists(NativeHostExe))

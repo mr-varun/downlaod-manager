@@ -53,14 +53,22 @@ public static class AppInfo
 {
     public const string Name = "VDM";
     public const string FullName = "VDM - Varsha Download Manager";
-    public const string Version = "1.1.0";
+    public const string Version = "1.2.0";
     public const string NativeHostName = "com.varun.vdm";
+
+    /// <summary>
+    /// For development: with VDM_TEST_DIR set, the app keeps its data in that folder, runs next to the
+    /// installed copy (own mutex and pipe) and leaves the registry alone. Null for normal use.
+    /// </summary>
+    public static string? TestDir { get; } =
+        Environment.GetEnvironmentVariable("VDM_TEST_DIR") is { Length: > 0 } d && Path.IsPathRooted(d) ? d : null;
+    public static string InstanceSuffix => TestDir == null ? "" : "-test";
 }
 
 /// <summary>Named-pipe channel between the native host / command line and the running app. Current user only.</summary>
 public static class Ipc
 {
-    public static string PipeName => "VDM-" + Environment.UserName;
+    public static string PipeName => "VDM-" + Environment.UserName + AppInfo.InstanceSuffix;
 
     public static async Task<IpcResponse?> SendAsync(IpcRequest request, TimeSpan connectTimeout, string? pipeName = null,
         CancellationToken ct = default)

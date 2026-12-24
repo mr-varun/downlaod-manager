@@ -149,7 +149,7 @@ chrome.webRequest.onHeadersReceived.addListener((d) => {
   });
   if (!media) return;
   media.frameId = d.frameId;
-  media.referrer = d.documentUrl || d.initiator || "";
+  media.origin = d.initiator || "";
   let isNew = false;
   changeMedia(d.tabId, (list) => {
     if (list.some((m) => m.url === media.url)) return null;
@@ -183,7 +183,7 @@ async function downloadVideoOnPage(tab, where) {
 }
 
 async function sendVideo(tab, media, frameUrl) {
-  const referrer = media.referrer || frameUrl || tab.url || "";
+  const referrer = vdmReferrer(media.origin, frameUrl, tab.url);
   const message = {
     action: "add", url: media.url, media: media.kind, title: vdmVideoName(tab.title), referrer,
     userAgent: navigator.userAgent, source: "video",
@@ -202,7 +202,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     downloadVideoOnPage(sender.tab, { frameUrl: sender.url, pageUrl: sender.tab.url, src: msg.src, frameId: sender.frameId }).then(reply);
     return true;
   }
-  if (msg?.type === "vdmPopupVideo" && !sender.tab) { // a video in the popup's list
+  if (msg?.type === "vdmPopupVideo" && (sender.url || "").startsWith(chrome.runtime.getURL("popup.html"))) { // from the popup's list
     chrome.tabs.get(msg.tabId).then((tab) => sendVideo(tab, msg.media, tab.url)).then(reply, () => reply({ ok: false, error: "The tab is closed" }));
     return true;
   }

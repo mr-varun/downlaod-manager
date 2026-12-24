@@ -20,7 +20,7 @@ internal static class Program
         string? url = args.FirstOrDefault(a => a.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
                                                a.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
 
-        using var mutex = new Mutex(true, @"Local\VDM-Varun-Download-Manager", out bool firstInstance);
+        using var mutex = new Mutex(true, @"Local\VDM-Varun-Download-Manager" + AppInfo.InstanceSuffix, out bool firstInstance);
         if (!firstInstance)
         {
             var request = url != null

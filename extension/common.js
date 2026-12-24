@@ -222,6 +222,13 @@ function vdmPickVideo(where, list) {
     { kind: "site", url: where.frameUrl || where.pageUrl };
 }
 
+/** The page to name as the video's source. A player in a frame of another site counts as that site. */
+function vdmReferrer(origin, frameUrl, pageUrl) {
+  const from = (u) => { try { return new URL(u).origin; } catch (_) { return ""; } };
+  if (!/^https?:/i.test(origin || "")) return frameUrl || pageUrl || "";
+  return [frameUrl, pageUrl].find((u) => u && from(u) === origin) || origin + "/";
+}
+
 /** A page title as a file name: "(3) My clip - YouTube" becomes "My clip". */
 function vdmVideoName(title) {
   const t = String(title || "").replace(/^\(\d+\+?\)\s*/, "").replace(/ - YouTube$/, "")
@@ -230,5 +237,5 @@ function vdmVideoName(title) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { VDM_DEFAULTS, vdmShouldCatch, vdmFileType, vdmExtensionOf, vdmMediaFrom, vdmReadPlaylist, vdmVisibleMedia, vdmPickVideo, vdmYouTubeVideo, vdmVideoName };
+  module.exports = { VDM_DEFAULTS, vdmShouldCatch, vdmFileType, vdmExtensionOf, vdmMediaFrom, vdmReadPlaylist, vdmVisibleMedia, vdmPickVideo, vdmYouTubeVideo, vdmReferrer, vdmVideoName };
 }

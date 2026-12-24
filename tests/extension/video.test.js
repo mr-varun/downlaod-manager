@@ -1,7 +1,7 @@
 // Tests how the extension finds videos on web pages.  Run: node --test tests/extension
 const test = require("node:test");
 const assert = require("node:assert");
-const { vdmMediaFrom, vdmReadPlaylist, vdmVisibleMedia, vdmPickVideo, vdmYouTubeVideo, vdmVideoName } = require("../../extension/common.js");
+const { vdmMediaFrom, vdmReadPlaylist, vdmVisibleMedia, vdmPickVideo, vdmYouTubeVideo, vdmReferrer, vdmVideoName } = require("../../extension/common.js");
 
 const MB = 1024 * 1024;
 
@@ -60,6 +60,15 @@ test("the button picks the right video", () => {
   assert.deepEqual(vdmPickVideo(at(), []), { kind: "site", url: "https://site.example/p" });
   assert.equal(vdmPickVideo(at({ frameUrl: "https://vimeo.com/123" }), list).url, "https://vimeo.com/123");
   assert.equal(vdmPickVideo(at({ frameUrl: "https://www.youtube.com/embed/abcdef12345?rel=0" }), list).url, "https://www.youtube.com/watch?v=abcdef12345");
+});
+
+test("the source page is the frame the video plays in", () => {
+  const page = "https://news.example/story?id=1", frame = "https://player.example/embed/9";
+  assert.equal(vdmReferrer("https://player.example", frame, page), frame);
+  assert.equal(vdmReferrer("https://player.example", page, page), "https://player.example/", "from the popup only the page is known");
+  assert.equal(vdmReferrer("https://news.example", undefined, page), page);
+  assert.equal(vdmReferrer(undefined, undefined, page), page);
+  assert.equal(vdmReferrer("null", frame, page), frame);
 });
 
 test("YouTube addresses and titles", () => {
