@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/icon32.png" alt="">
+    <div>
+      <div class="title">VDM</div>
+      <div id="status" class="status">Checking…</div>
+    </div>
+  </header>
+
+  <label class="row">
+    <input type="checkbox" id="enabled">
+    <span>Catch downloads in this browser</span>
+  </label>
+  <button id="skip" class="secondary">Let the next download stay in the browser</button>
+
+  <div class="section">Add a link</div>
+  <div class="add">
+    <input type="url" id="url" placeholder="https://…">
+    <button id="add">Download</button>
+  </div>
+
+  <div class="section">File types caught</div>
+  <div id="types" class="types"></div>
+  <div class="hint">Change these in VDM's settings.</div>
+
+  <footer>
+    <button id="open" class="link">Open VDM</button>
+  </footer>
+  <script src="common.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

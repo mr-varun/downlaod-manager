@@ -1,0 +1,14 @@
+# Built release and archives: too big for git, made by scripts\build.ps1
+/VDM-windows-x64*/
+/*.zip
+
+# Browser extension signing key and package (the .pem is private)
+*.pem
+*.crx
+
+# Build output
+bin/
+obj/
+publish/
+*.user
+.vs/

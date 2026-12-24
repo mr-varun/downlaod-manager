@@ -1,0 +1,114 @@
+# VDM - Varsha Download Manager
+
+Your own download manager for Windows, written in C# (.NET 8, WPF), with a browser extension for
+Chrome, Edge and Brave that hands downloads over to it, the way IDM does.
+
+**Download:** get `VDM-windows-x64.zip` from the Releases page of this repository, then follow
+[Install](#install-windows-10-or-11). Windows 10 or 11, 64-bit; nothing else to install.
+
+## What it does
+
+- **Fast split downloads:** each file is split into up to 32 parts (8 by default) that download at the
+  same time using HTTP Range requests. When a part finishes early, VDM splits the biggest part that's
+  left and puts the free connection on it, so all connections stay busy until the end.
+- **Falls back cleanly:** servers that don't allow ranges, or don't send a size, download as one stream.
+- **Pause, resume, restart-proof:** pause any download and resume it later, even after closing VDM or
+  restarting the PC. Progress is saved to disk every couple of seconds.
+  If the file changed on the server in the meantime, VDM starts it again instead of mixing old and new parts.
+- **Retries by itself:** network drops, timeouts and server errors (5xx, 429) are retried with back-off.
+  Errors that won't go away (404, 403) stop straight away with a clear message.
+- **Queue:** choose how many downloads run at once (3 by default); the rest wait their turn.
+- **Speed limit:** one global limit across all downloads, or unlimited.
+- **Download list:** file name, size, progress bar, speed, time left, status, resume support, date.
+  Filter by category (Compressed, Documents, Music, Programs, Video, Images, Other), Unfinished or Finished.
+- **Details window:** live view of one download with a bar that shows each part filling in.
+- **Smart file names:** from the server's Content-Disposition header (including UTF-8 names), then the
+  link, made safe for Windows. Existing files are never overwritten: you get "file (1).zip".
+- **Category folders:** files can be sorted into Downloads\Video, Downloads\Programs and so on.
+
+### Windows integration
+
+- Tray icon with menu (open, add, pause all, resume all, settings, exit); closing the window keeps VDM in the tray.
+- Notifications when a download finishes or fails (click to show the file in Explorer).
+- Download progress on the taskbar button.
+- Watches the clipboard: copy a link to a file type you catch and the add window opens.
+- Drag a link from the browser onto the window to add it. Ctrl+N or Ctrl+V adds a link too.
+- Start with Windows (optional, starts hidden in the tray).
+- Keeps the PC awake while downloads run (optional).
+- Saves to your real Downloads folder (even if you moved it), opens files and folders in Explorer.
+- One copy only: running VDM.exe again, or VDM.exe "https://…", passes the link to the open copy.
+
+### Browser extension (Chrome, Edge, Brave)
+
+- Catches downloads of the file types you choose (zip, exe, mp4, pdf and more) and hands them to VDM,
+  with the real file name, size and page address. The browser's own download is cancelled.
+- Before taking a download, VDM checks it can reach the file. Downloads that need your browser sign-in
+  stay in the browser, so nothing is lost.
+- Right-click a link, video, audio or image: **Download with VDM**.
+- Right-click a page: **Download all file links on this page with VDM**.
+- Toolbar popup: turn catching on or off, let the next download stay in the browser, paste a link,
+  open VDM. The list of file types is taken from VDM's settings automatically.
+- If VDM is closed, it starts by itself when the extension sends it something.
+
+## Install (Windows 10 or 11)
+
+1. Unzip **VDM-windows-x64.zip** anywhere.
+2. Double-click **install.cmd** (no admin needed). It copies VDM to
+   %LOCALAPPDATA%\Programs\VDM, registers the browser bridge for Chrome, Edge and Brave, adds Start menu
+   and desktop shortcuts, and opens VDM. Add `-StartWithWindows` to start with Windows.
+3. Add the extension: open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**,
+   click **Load unpacked** and pick %LOCALAPPDATA%\Programs\VDM\extension (the installer opens that folder).
+   The extension ID should be `apaoodacfddfjcaabmgkmnfhfmekgikb`.
+
+You can also just run VDM.exe from the unzipped folder: it sets up the browser bridge on every start.
+VDM.exe is self-contained, so you don't need to install .NET. Windows SmartScreen may warn the first
+time because the app isn't signed: choose **More info > Run anyway**.
+
+To remove it, run `uninstall.ps1` in %LOCALAPPDATA%\Programs\VDM (your downloaded files stay).
+
+## Where things are kept
+
+- Settings: %LOCALAPPDATA%\VDM\settings.json
+- Download list and resume data: %LOCALAPPDATA%\VDM\downloads.json
+- If the download list is ever damaged, VDM keeps it as downloads.json.damaged-<time> and starts a new one
+- Partly downloaded files sit next to the final file as `name.<id>.vdmpart` until they finish.
+- Problems are logged to %LOCALAPPDATA%\VDM\error.log
+
+## Build from source
+
+Needs the .NET 8 SDK or newer. Run these commands in the repository folder.
+
+```
+dotnet test tests/Vdm.Core.Tests           # 39 tests, runs on Windows, Linux or macOS
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1   # Windows: builds publish\VDM
+```
+
+Manual publish:
+
+```
+dotnet publish src/Vdm.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/VDM
+dotnet publish src/Vdm.NativeHost -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:PublishTrimmed=true -p:EnableCompressionInSingleFile=true -o publish/VDM
+```
+
+The WPF app is written in C# only (no XAML), so it also builds on Linux or macOS with `EnableWindowsTargeting`.
+
+## Project layout
+
+| Folder | What's in it |
+|---|---|
+| src/Vdm.Core | Download engine (split parts, resume, retries, speed limit), queue, saving, file names, browser bridge protocol |
+| src/Vdm.App | The Windows app: main window, add window, settings, details, tray, clipboard, Windows integration |
+| src/Vdm.NativeHost | Small program Chrome/Edge start to pass messages from the extension to the app |
+| extension | Manifest V3 browser extension |
+| tests/Vdm.Core.Tests | Tests against a local HTTP server: split download, no-range fallback, pause/resume, resume after restart, retries, queue, speed limit and more |
+| scripts | install, uninstall and build scripts |
+
+## How the browser bridge works
+
+The extension talks to `VDM.NativeHost.exe` through Chrome native messaging (host name `com.varun.vdm`,
+registered under HKCU for Chrome, Edge and Brave). The host passes each message over a named pipe that
+only your Windows user can open, to the running VDM app, and starts VDM if it isn't running.
+
+## License
+
+MIT. See the [LICENSE](LICENSE) file.

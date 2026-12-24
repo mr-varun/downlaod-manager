@@ -1,0 +1,21 @@
+# Checks before each git commit. Only checks: no hook changes a file.
+# Run by hand: pre-commit run --all-files
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-added-large-files      # a new file over 1 MB (exe, zip...)
+        args: [--maxkb=1000]
+      - id: check-merge-conflict         # <<<<<<< left in a file
+      - id: check-case-conflict          # two names that differ only in capitals
+      - id: detect-private-key           # a private key pasted into a file
+      - id: check-json
+      - id: check-yaml
+
+  - repo: local
+    hooks:
+      - id: no-secrets-or-builds
+        name: no keys, packages or builds in git
+        entry: These files must never be committed (extension keys, packed extensions, exes, zips, builds)
+        language: fail
+        files: (?i)(\.(exe|dll|pdb|pem|key|pfx|crx|env|zip|7z)$|(^|/)(bin|obj|publish)/|(^|/)VDM-windows-x64)

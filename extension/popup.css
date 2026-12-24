@@ -1,0 +1,18 @@
+body { width: 300px; margin: 0; padding: 12px 14px; font: 13px "Segoe UI", system-ui, sans-serif; color: #111827; }
+header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+header img { width: 32px; height: 32px; }
+.title { font-weight: 600; font-size: 15px; }
+.status { font-size: 12px; color: #6b7280; }
+.status.ok { color: #16a34a; }
+.status.bad { color: #dc2626; }
+.row { display: flex; align-items: center; gap: 8px; margin: 6px 0 8px; cursor: pointer; }
+.section { margin: 14px 0 6px; font-weight: 600; color: #2563eb; }
+.add { display: flex; gap: 6px; }
+.add input { flex: 1; padding: 5px 7px; border: 1px solid #d1d5db; border-radius: 6px; }
+button { font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid #2563eb; background: #2563eb; color: #fff; cursor: pointer; }
+button.secondary { width: 100%; background: #fff; color: #2563eb; }
+button.secondary.done { color: #16a34a; border-color: #16a34a; }
+button.link { background: none; border: none; color: #2563eb; padding: 0; }
+.types { font-size: 12px; color: #374151; line-height: 1.5; }
+.hint { font-size: 11px; color: #6b7280; margin-top: 4px; }
+footer { margin-top: 14px; border-top: 1px solid #e5e7eb; padding-top: 8px; text-align: right; }

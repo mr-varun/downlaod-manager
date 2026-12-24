@@ -1,0 +1,79 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+VDM (Varsha Download Manager) is an IDM-style download manager for Windows: a C# / .NET 8 WPF app plus a Manifest V3 extension for Chrome, Edge and Brave.
+
+## Folders
+
+- The source is in this folder (moved up from `download-manager-cs/` on 2026-12-25); all commands below run from here.
+- `README.md`: the GitHub front page, with the full feature list and install steps. `build.ps1` copies it into the release.
+- `VDM-windows-x64/`: a built release (exes, plus copies of `extension/`, the install scripts and the README). Don't edit it; `scripts\build.ps1` makes the same set of files in `publish\VDM`.
+- `download-manager-cs.zip`: a 66 MB archive of the original source (git-ignored).
+
+Git root is this folder (branch `main`, **public** GitHub `mr-varun/downlaod-manager`; push only when Varun says so). `VDM-windows-x64*/` and the zip are git-ignored; `VDM-windows-x64-old/` is the original release from before 2026-12-20.
+
+## Commands
+
+This PC has the .NET 6 and 10 SDKs but no .NET 8 runtime. Building works as is, but the tests abort with "missing framework" unless roll-forward is on:
+
+```bash
+dotnet build Vdm.sln
+DOTNET_ROLL_FORWARD=Major dotnet test tests/Vdm.Core.Tests
+DOTNET_ROLL_FORWARD=Major dotnet test tests/Vdm.Core.Tests --filter "FullyQualifiedName~PauseAndResume"   # one test
+```
+
+In PowerShell, set `$env:DOTNET_ROLL_FORWARD='Major'` first.
+
+Release build (self-contained single-file exes in `publish\VDM`):
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1
+```
+
+`build.ps1` runs the tests first (it sets roll-forward itself) and stops before touching `publish\VDM` if they fail. Keep an `Assert-LastExit` after every `dotnet` call in it: PowerShell does not stop on a failed program by itself.
+
+## Architecture
+
+The app was called "Varun Download Manager" until 2026-12-20. The internal names `com.varun.vdm` (native host) and the mutex in `Program.cs` keep the old name on purpose, so installed copies and the extension keep working.
+
+Three programs share `Vdm.Core`:
+
+```
+extension/background.js
+  -> Chrome native messaging (stdin/stdout, 4-byte length + JSON), host name com.varun.vdm
+VDM.NativeHost.exe          starts VDM.exe --background if it isn't running (except for "ping")
+  -> named pipe VDM-<username>, one JSON line each way (Ipc.cs)
+VDM.exe: AppHost.HandleRequestAsync -> DownloadManager -> DownloadEngine
+```
+
+- **Vdm.Core** has no UI or Windows-only code; the tests cover only this project.
+  - `DownloadManager` owns the list, the queue (`Pump`), speed sampling and saving `downloads.json`.
+  - `DownloadEngine` runs one download: probe with `Range: bytes=0-0`, split into segments, write each part at its offset in a `.vdmpart` file, then move it to a unique final name.
+- **Vdm.App** is WPF written in C# only, with no XAML. Shared colours, icons and control builders are in `Ui.cs`. `AppHost` owns everything that lives as long as the app (manager, tray, pipe server, clipboard). WinForms is used only for the tray icon and folder picker.
+- **Vdm.NativeHost** is published trimmed, so its JSON must go through the source-generated `IpcJsonContext`, not reflection.
+
+### Rules the code depends on
+
+- **Segments:** read or change them under `item.SyncRoot`. `TrySplit` shortens the `End` of a part that is still downloading, which is safe only because the minimum part size is at least two buffers (`MinSegmentBytes`).
+- **Resume:** it continues only if the server still reports the same size, range support and version (strong ETag, else Last-Modified); otherwise the download starts from byte 0. Downloads that were running or queued when the app closed load as Paused.
+- **Damaged list:** if `downloads.json` can't be read, it is renamed to `downloads.json.damaged-<time>` before anything is saved over it.
+- **Errors:** `FatalDownloadException` (404, 403...) is never retried. Network errors, timeouts, 408, 425, 429 and 5xx are retried with back-off.
+- **Threads:** engine code changes `DownloadItem` on background threads; `DownloadItem.NotifyContext` posts the property changes to the UI thread. `DownloadManager` events are not posted, so UI handlers must use the Dispatcher.
+- **Locks:** cancel a download outside `DownloadManager._gate`, because cancelling can run its clean-up code on the same thread.
+- **Browser hand-over:** the extension cancels the browser's download only after VDM answers `ok`. For `source: "browser"`, VDM first checks that it can get the file without the browser's cookies (an HTML page or a fatal error means "no"), so downloads that need a sign-in stay in the browser.
+
+### Things to change together
+
+| Change | Places |
+|---|---|
+| Version | `AppInfo.Version` in `Ipc.cs`, `Vdm.App.csproj`, `app.manifest`, `extension/manifest.json` |
+| Extension ID (comes from `key` in `manifest.json`) | `ExtensionInfo.cs`, `scripts/install.ps1`, README |
+| Native host name or browser registry keys | `AppInfo` in `Ipc.cs`, `WindowsIntegration.cs`, `extension/common.js`, `install.ps1`, `uninstall.ps1` |
+| Default file types to catch | `AppSettings.CaptureExtensions`, `VDM_DEFAULTS` in `extension/common.js` (the app's list replaces it after the first successful message) |
+| New extension message field | `IpcRequest` too: the native host re-serializes messages, so unknown fields are dropped |
+| New setting | `AppSettings`, and `SettingsWindow.Save()`, which builds a new `AppSettings`: a property missing there goes back to its default on every save |
+
+### Running a dev build
+
+A dev build uses the same data as the installed copy: `%LOCALAPPDATA%\VDM` (`settings.json`, `downloads.json`, `error.log`). Only one copy can run, so if VDM is already in the tray, a new one passes its link over and exits. On start the app also rewrites the "start with Windows" registry entry from the settings, and, if `VDM.NativeHost.exe` is next to it, points the browsers' native host to its own folder.

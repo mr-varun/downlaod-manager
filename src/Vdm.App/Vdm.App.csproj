@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    WPF app written in C# only (no XAML), so it builds with the plain .NET SDK on any OS when
+    EnableWindowsTargeting is on. It runs on Windows 10/11.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>VDM</AssemblyName>
+    <RootNamespace>Vdm.App</RootNamespace>
+    <ApplicationIcon>..\..\assets\vdm.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Product>VDM - Varsha Download Manager</Product>
+    <Version>1.1.0</Version>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+    <ProjectReference Include="..\Vdm.Core\Vdm.Core.csproj" />
+    <EmbeddedResource Include="..\..\assets\vdm.ico" LogicalName="vdm.ico" />
+  </ItemGroup>
+</Project>
