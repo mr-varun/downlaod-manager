@@ -15,6 +15,9 @@ public interface IPhoneHost
 
     /// <summary>Opens the key with this id. Returns a short message for the phone.</summary>
     Task<(bool Ok, string Message)> PressAsync(string keyId);
+
+    /// <summary>A movement, click or key from the phone. Called one by one, in order: must be quick.</summary>
+    void Input(PhoneInput input);
 }
 
 /// <summary>
@@ -134,6 +137,7 @@ public sealed class PhoneServer : IDisposable
         {
             "/" => ("index.html", "text/html; charset=utf-8"),
             "/app.js" => ("app.js", "text/javascript; charset=utf-8"),
+            "/input.js" => ("input.js", "text/javascript; charset=utf-8"),
             "/app.css" => ("app.css", "text/css; charset=utf-8"),
             "/icon.png" => ("icon.png", "image/png"),
             _ => ("", ""),
@@ -224,7 +228,13 @@ public sealed class PhoneServer : IDisposable
                     case "ping":
                         await s.SendAsync(new { t = "pong" }).ConfigureAwait(false);
                         break;
-                    default: return;
+                    default:
+                        // Before pairing, or not one of ours: end the conversation.
+                        if (!s.Known || PhoneInput.Read(m) is not { } input) return;
+                        bool current;
+                        lock (_gate) current = _phone == s; // not one that was just forgotten or replaced
+                        if (current) _host.Input(input);
+                        break;
                 }
             }
         }

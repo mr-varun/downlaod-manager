@@ -34,5 +34,42 @@ body.off #pages { opacity:.35; pointer-events:none; }
 #pair input { font:600 22px ui-monospace, monospace; letter-spacing:4px; text-align:center; padding:14px; border-radius:14px; border:1px solid #334155; background:var(--tile); color:#fff; text-transform:uppercase; -webkit-user-select:text; user-select:text; }
 #pair button { font:600 17px inherit; font-family:inherit; padding:15px; border:0; border-radius:14px; background:var(--accent); color:#fff; }
 #pair button:disabled { opacity:.5; }
-#note { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 22px); transform:translate(-50%, 20px); background:#334155; color:#fff; padding:12px 18px; border-radius:14px; font-size:14.5px; max-width:86vw; opacity:0; pointer-events:none; transition:.2s; }
+#note { position:fixed; left:50%; top:calc(env(safe-area-inset-top) + 72px); width:max-content; text-align:center; transform:translate(-50%, -14px); background:#334155; color:#fff; padding:12px 18px; border-radius:14px; font-size:14.5px; max-width:86vw; opacity:0; pointer-events:none; transition:.2s; }
 #note.on { opacity:1; transform:translate(-50%, 0); }
+#panels { flex:1; display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; }
+#panels::-webkit-scrollbar { display:none; }
+#panels button { flex:none; border:0; border-radius:12px; padding:11px 12px; font:600 15px inherit; font-family:inherit; color:var(--muted); background:transparent; }
+#panels button.on { background:var(--tile); color:#fff; }
+#mouse { flex:1; min-height:0; display:flex; flex-direction:column; gap:10px; padding:4px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 12px); touch-action:none; }
+#touch { flex:1; min-height:90px; border-radius:20px; background:#16213a; border:1px solid #273449; display:flex; align-items:center; justify-content:center; touch-action:none; }
+#touch p { color:#64748b; text-align:center; line-height:1.6; font-size:14.5px; padding:0 20px; pointer-events:none; }
+#clicks { display:grid; grid-template-columns:3fr 1.1fr 3fr 1.4fr; gap:8px; }
+#clicks button, #panel.keys button, #strip button { border:0; border-radius:12px; background:var(--tile); color:var(--text); font:600 15px inherit; font-family:inherit; padding:0; min-width:0; touch-action:none; }
+#clicks button { height:56px; }
+#clicks i { display:inline-block; width:4px; height:18px; border-radius:2px; background:var(--muted); vertical-align:middle; }
+#type { font-size:25px !important; }
+#clicks .down, #panel.keys button.down, #strip button.down { background:#475569; }
+#panel.keys { display:grid; grid-template-columns:repeat(6, 1fr); gap:7px; }
+#panel.keys button { height:46px; font-size:13px; white-space:nowrap; }
+#panel.three { grid-template-columns:repeat(3, 1fr); }
+#panel.three button { height:60px; font-size:15px; }
+#strip { display:none; grid-template-columns:repeat(10, 1fr); gap:5px; }
+#strip button { height:42px; font-size:12px; }
+[data-mod].on { background:var(--accent) !important; color:#fff !important; }
+[data-mod].lock { box-shadow:inset 0 -4px 0 #fff; }
+#panel.speed { display:flex; gap:18px; padding:2px 6px; }
+#panel.speed label { flex:1; color:var(--muted); font-size:13px; min-width:0; }
+#panel.speed input { display:block; width:100%; height:34px; accent-color:var(--accent); touch-action:pan-x; }
+#panel.text textarea { width:100%; height:110px; resize:none; border-radius:14px; border:1px solid #334155; background:var(--tile); color:#fff; font:17px -apple-system, system-ui, sans-serif; padding:12px; -webkit-user-select:text; user-select:text; touch-action:auto; }
+#panel.text div { display:flex; gap:8px; margin-top:8px; }
+#panel.text button { flex:1; border:0; border-radius:12px; background:var(--accent); color:#fff; font:600 15.5px inherit; font-family:inherit; height:46px; }
+#live { position:absolute; left:0; top:0; width:1px; height:1px; padding:0; border:0; opacity:0; font-size:16px; resize:none; -webkit-user-select:text; user-select:text; pointer-events:none; }
+body.typing #panel, body.typing #tools, body.writing #tools, body.writing #clicks { display:none !important; }
+body.typing #strip { display:grid; }
+body.typing #clicks button { height:44px; }
+body.typing #mouse { padding-bottom:8px; }
+#tools { display:flex; gap:8px; padding:8px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 12px); border-top:1px solid #1e293b; }
+#tools button { flex:1; height:44px; border:0; border-radius:12px; background:transparent; color:var(--muted); font:600 15px inherit; font-family:inherit; }
+#tools button.on { background:var(--tile); color:#fff; }
+body:has(#tools:not([hidden])):not(.typing) #mouse { padding-bottom:10px; }
+body.off #mouse { opacity:.35; pointer-events:none; }

@@ -18,6 +18,16 @@
     <span id="dot" role="status" aria-label="Connecting"></span>
   </header>
   <main id="pages"></main>
+  <main id="mouse" hidden>
+    <div id="touch" role="img" aria-label="Touchpad"><p>Slide to move. Tap to click.<br>Two fingers: scroll, or tap for right-click.</p></div>
+    <div id="clicks">
+      <button data-b="left">Left</button><button data-b="middle" aria-label="Middle"><i></i></button><button data-b="right">Right</button>
+      <button id="type" aria-label="Keyboard">&#x2328;&#xFE0E;</button>
+    </div>
+    <div id="panel"></div>
+    <textarea id="live" aria-label="Type on the PC" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" tabindex="-1"></textarea>
+  </main>
+  <nav id="tools" hidden><button data-tool="devpad">Dev Pad</button><button data-tool="input">Mouse + keyboard</button></nav>
   <section id="pair" hidden>
     <img src="/icon.png" alt="" width="72" height="72">
     <h1>Connect to Saathi</h1>
@@ -28,6 +38,7 @@
     </form>
   </section>
   <div id="note" role="status"></div>
+  <script src="/input.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

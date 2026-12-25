@@ -29,6 +29,7 @@ internal sealed class AppHost
     public AppSettings Settings { get; private set; } = null!;
     public MainWindow Window { get; private set; } = null!;
     public PhoneLink Link { get; private set; } = null!;
+    public GKeys GKeys { get; private set; } = null!;
     public static AppHost Current { get; private set; } = null!;
 
     public AppHost(Application app)
@@ -56,7 +57,9 @@ internal sealed class AppHost
 
         Manager = new DownloadManager(Settings, WindowsIntegration.StatePath);
         Manager.Engine.Sites.Tools = new MediaTools(Path.Combine(WindowsIntegration.DataDir, "tools"));
-        Link = new PhoneLink();
+        Link = new PhoneLink { IsOn = id => Settings.IsToolOn(id) };
+        GKeys = new GKeys(Link.Pad);
+        Link.Pad.Changed += () => _app.Dispatcher.BeginInvoke(() => GKeys.Update(Settings.IsToolOn(ToolCatalog.DevPad)));
         Window = new MainWindow(this);
         Manager.Load();
         Manager.DownloadCompleted += item => _app.Dispatcher.BeginInvoke(() => OnCompleted(item));
@@ -160,8 +163,10 @@ internal sealed class AppHost
     /// <summary>Starts and stops what the tools need, following the settings.</summary>
     private void RunTools()
     {
-        if (Settings.IsToolOn(ToolCatalog.DevPad)) Link.Start();
+        if (Settings.IsToolOn(ToolCatalog.DevPad) || Settings.IsToolOn(ToolCatalog.MouseKeyboard)) Link.Start();
         else Link.Stop();
+        Link.ToolsChanged();
+        GKeys.Update(Settings.IsToolOn(ToolCatalog.DevPad));
     }
 
     public void SetTool(string id, bool on)
@@ -224,7 +229,7 @@ internal sealed class AppHost
     {
         _ipcCts.Cancel();
         WindowsIntegration.KeepAwake(false);
-        try { Link?.Dispose(); } catch (Exception ex) { WindowsIntegration.Log(ex, "Shutdown"); }
+        try { GKeys?.Dispose(); Link?.Dispose(); } catch (Exception ex) { WindowsIntegration.Log(ex, "Shutdown"); }
         try { Manager.Dispose(); } catch (Exception ex) { WindowsIntegration.Log(ex, "Shutdown"); }
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
     }

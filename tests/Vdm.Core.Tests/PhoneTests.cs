@@ -12,6 +12,8 @@ public sealed class PhoneTests : IDisposable
     {
         public readonly List<string> Pressed = new();
         public TimeSpan Slow;
+        public readonly System.Collections.Concurrent.ConcurrentQueue<PhoneInput> Inputs = new();
+        public void Input(PhoneInput i) => Inputs.Enqueue(i);
         public object PadForPhone() => new { pages = new[] { new { name = "Home", keys = new[] { new { id = "k1", name = "Editor" } } } } };
         public async Task<(bool Ok, string Message)> PressAsync(string id)
         {
@@ -80,6 +82,7 @@ public sealed class PhoneTests : IDisposable
     [Theory]
     [InlineData("/", "text/html")]
     [InlineData("/app.js", "text/javascript")]
+    [InlineData("/input.js", "text/javascript")]
     [InlineData("/app.css", "text/css")]
     [InlineData("/icon.png", "image/png")]
     public async Task ServesThePhonePage(string path, string type)
@@ -100,6 +103,30 @@ public sealed class PhoneTests : IDisposable
         Assert.StartsWith("HTTP/1.1 400", await RawAsync("GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n"));
         Assert.StartsWith("HTTP/1.1 405", await RawAsync($"POST / HTTP/1.1\r\nHost: {a}\r\n\r\n"));
         await Assert.ThrowsAsync<WebSocketException>(() => OpenAsync("http://evil.example"));
+    }
+
+    [Fact]
+    public async Task MouseAndKeyboardArriveInOrderFromThePairedPhoneOnly()
+    {
+        using (var stranger = await OpenAsync())
+        {
+            await SendAsync(stranger, new { t = "text", s = "hello" });
+            Assert.Equal("closed", Kind(await NextAsync(stranger)));
+        }
+        Assert.Empty(_pc.Inputs);
+
+        var (ws, _) = await PairAsync();
+        for (int i = 0; i < 50; i++) await SendAsync(ws, new { t = "move", x = i, y = 0 });
+        await SendAsync(ws, new { t = "button", b = "left", down = true });
+        await SendAsync(ws, new { t = "ping" });
+        Assert.Equal("pong", Kind(await NextAsync(ws)));
+        Assert.Equal(51, _pc.Inputs.Count);
+        Assert.Equal(Enumerable.Range(0, 50).Select(i => (double)i), _pc.Inputs.Take(50).Select(i => i.X));
+        Assert.Equal(InputKind.Button, _pc.Inputs.Last().Kind);
+
+        await SendAsync(ws, new { t = "key", k = "made-up" });
+        Assert.Equal("closed", Kind(await NextAsync(ws)));
+        Assert.Equal(51, _pc.Inputs.Count);
     }
 
     [Fact]

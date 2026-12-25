@@ -16,7 +16,7 @@ Every tool is off until you turn it on.
 | Tool | What it does |
 |---|---|
 | Dev Pad | App icons on your phone: tap one and the app opens on the PC |
-| Mouse + keyboard | Coming soon: your phone as a touchpad and keyboard for the PC |
+| Mouse + keyboard | Your phone as a touchpad and keyboard for the PC |
 | Voice assistant | Coming soon: spoken commands such as "open the browser" or "pause downloads", offline |
 
 ### Dev Pad
@@ -30,10 +30,28 @@ so it needs no router and no internet, and the PC stays on its normal Wi-Fi.
 3. Press **Allow** on the PC. On the phone use **Share > Add to Home Screen**.
 4. Press **Add key** and choose what the keys open.
 
-How it is protected: the page is served only on the PC's own Wi-Fi, never on your home network. One phone at a time
-can be paired, with a code that works once and your approval on the PC. The phone only sends which key was tapped,
-so it can open nothing that you didn't add. The connection is not HTTPS: it is protected by the Wi-Fi password.
-Windows allows only one of Mobile hotspot and Dev Pad at a time.
+A key can also be opened by a G key (G1 to G6) of your keyboard: click the key, choose **Keyboard key**, and set that
+G key to Ctrl+Alt+Shift+1 (to 6) in the keyboard's own program.
+
+### Mouse + keyboard
+
+Uses the same connection and the same page as Dev Pad; the phone shows both when both are on.
+
+- **Touchpad:** slide to move, tap to click, tap twice for a double click, tap and slide to drag. Two fingers scroll,
+  a two-finger tap is a right-click, pinch zooms, and three fingers show all windows or the desktop.
+- **Keyboard:** the phone's own keyboard types straight into the PC, in any language. Ctrl, Alt, Shift and Win can be
+  held for one key or click, or until you let go of them. There are also arrows, F-keys, media and volume keys.
+- **Text:** write or dictate a longer text on the phone, then send it to the PC.
+
+It does not work in programs that run as administrator or on the lock screen: Windows blocks that.
+
+### How the phone link is protected
+
+The page is served only on the PC's own Wi-Fi, never on your home network. One phone at a time can be paired, with a
+code that works once and your approval on the PC. For Dev Pad the phone only sends which key was tapped, so it can open
+nothing that you didn't add. With **Mouse + keyboard** on, the paired phone can do what a real mouse and keyboard can.
+The connection is not HTTPS: it is protected by the Wi-Fi password.
+Windows allows only one of Mobile hotspot and the phone link at a time.
 
 ## What it does
 

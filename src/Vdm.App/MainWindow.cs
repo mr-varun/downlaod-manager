@@ -337,7 +337,7 @@ internal sealed class MainWindow : Window
         {
             if (list.SelectedItem is ListBoxItem picked && _tools.TryGetValue(picked, out var tool))
             {
-                _toolHost.Content = tool.Id == ToolCatalog.DevPad ? new DevPadPage(_host) : new ToolPage(tool);
+                _toolHost.Content = tool.Id switch { ToolCatalog.DevPad => new DevPadPage(_host), ToolCatalog.MouseKeyboard => new MousePage(_host), _ => new ToolPage(tool) };
                 _toolHost.Visibility = Visibility.Visible;
                 _downloads.Visibility = Visibility.Collapsed;
                 return;

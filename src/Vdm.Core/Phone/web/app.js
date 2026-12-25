@@ -1,6 +1,5 @@
 // The phone side of Saathi. It only ever sends a key's id; what the key opens stays on the PC.
 "use strict";
-const $ = (id) => document.getElementById(id);
 const store = { get: () => { try { return localStorage.getItem("key"); } catch { return null; } }, set: (v) => { try { v ? localStorage.setItem("key", v) : localStorage.removeItem("key"); } catch {} } };
 const hash = new URLSearchParams(location.hash.slice(1));
 // #k keeps the phone paired when the page is put on the Home Screen, which has its own storage. #p is the one-time code from the QR.
@@ -16,6 +15,7 @@ function note(text) {
 const send = (m) => { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(m)); return true; } return false; };
 
 function setOnline(on) {
+  if (!on) forgetHeld(); // the PC lets go of everything when the connection ends
   $("dot").classList.toggle("on", on);
   $("dot").setAttribute("aria-label", on ? "Connected" : "Connecting");
   document.body.classList.toggle("off", !on);
@@ -45,7 +45,7 @@ function connect() {
   ws.onmessage = (e) => {
     alive = Date.now();
     const m = JSON.parse(e.data);
-    if (m.t === "pad") { $("pair").hidden = true; setOnline(true); draw(m.pad); }
+    if (m.t === "pad") { $("pair").hidden = true; draw(m.pad); setOnline(true); }
     else if (m.t === "paired") {
       key = m.key;
       code = null;
@@ -92,6 +92,7 @@ function tile(k) {
 
 function draw(pad) {
   const pages = $("pages"), tabs = $("tabs");
+  showTools(pad.tools || ["devpad"]);
   pages.replaceChildren(...pad.pages.map((p) => {
     const d = document.createElement("div");
     d.className = "page";

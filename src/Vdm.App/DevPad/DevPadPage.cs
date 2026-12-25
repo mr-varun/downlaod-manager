@@ -16,15 +16,10 @@ internal sealed class DevPadPage : UserControl
 {
     private readonly AppHost _host;
     private readonly PhoneLink _link;
-    private readonly System.Windows.Shapes.Ellipse _dot = new() { Width = 10, Height = 10, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _state = new() { FontWeight = FontWeights.SemiBold, Foreground = Ui.Text, TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock _detail = new() { Foreground = Ui.Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
-    private readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
     private readonly WrapPanel _tabs = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly WrapPanel _keys = new();
     private readonly TextBlock _none = new() { Text = "No keys on this page yet. Press Add key.", Foreground = Ui.Muted, Margin = new Thickness(4, 18, 0, 18) };
     private string? _pageId;
-    private LinkState? _shownState;
 
     public DevPadPage(AppHost host)
     {
@@ -36,19 +31,7 @@ internal sealed class DevPadPage : UserControl
         var panel = new StackPanel { Margin = new Thickness(24, 18, 24, 24) };
         panel.Children.Add(ToolPage.Heading(tool));
 
-        var card = new DockPanel();
-        DockPanel.SetDock(_actions, Dock.Right);
-        card.Children.Add(_actions);
-        card.Children.Add(_dot);
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
-        words.Children.Add(_state);
-        words.Children.Add(_detail);
-        card.Children.Add(words);
-        panel.Children.Add(new Border
-        {
-            Background = Ui.Page, BorderBrush = Ui.Border, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(18, 14, 14, 14), Margin = new Thickness(0, 20, 0, 0), MinHeight = 66, Child = card,
-        });
+        panel.Children.Add(new PhoneCard(host, tool));
 
         var bar = new DockPanel { Margin = new Thickness(0, 22, 0, 10) };
         var add = Ui.FlatButton(Ui.IconLabel(Ui.GlyphAdd, "Add key", Brushes.White, Brushes.White, 13), Ui.Accent, Ui.AccentHover, Brushes.White, 8, new Thickness(14, 8, 14, 8));
@@ -63,66 +46,11 @@ internal sealed class DevPadPage : UserControl
         panel.Children.Add(_keys);
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
 
-        Loaded += (_, _) => { _link.Changed += OnLink; _link.Pad.Changed += OnPad; ShowState(); ShowKeys(); };
-        Unloaded += (_, _) => { _link.Changed -= OnLink; _link.Pad.Changed -= OnPad; };
+        Loaded += (_, _) => { _link.Pad.Changed += OnPad; ShowKeys(); };
+        Unloaded += (_, _) => _link.Pad.Changed -= OnPad;
     }
 
-    private void OnLink() => Dispatcher.BeginInvoke(ShowState);
     private void OnPad() => Dispatcher.BeginInvoke(ShowKeys);
-
-    // ------------------------------------------------------------------ connection
-
-    private void ShowState()
-    {
-        var state = _link.State;
-        bool has = _link.Pairing.HasPhone;
-        var name = _link.PhoneName ?? "iPhone";
-        (_state.Text, _detail.Text, _dot.Fill) = state switch
-        {
-            LinkState.Off => ("Dev Pad is off", "Turn it on to make this PC's own Wi-Fi for your iPhone.", Ui.Muted),
-            LinkState.NeedsPermission => ("One permission is missing", _link.Message, Ui.Warning),
-            LinkState.Starting => ("Starting…", _link.Message, Ui.Warning),
-            LinkState.Connected => (name + " is connected", "Wi-Fi " + _link.Ssid, Ui.Success),
-            LinkState.Waiting when has => ("Waiting for your " + name, $"On the {name} join the Wi-Fi {_link.Ssid} and open Saathi.", Ui.Accent),
-            LinkState.Waiting => ("Ready to connect", "Press Connect iPhone and scan the two codes.", Ui.Accent),
-            _ => ("There is a problem", _link.Message + " Saathi tries again by itself.", Ui.Danger),
-        };
-        _shownState = state;
-        _actions.Children.Clear();
-        void Button(string text, Action action, bool primary = false)
-        {
-            var b = primary
-                ? Ui.FlatButton(text, Ui.Accent, Ui.AccentHover, Brushes.White, 8, new Thickness(14, 8, 14, 8))
-                : Ui.FlatButton(text, Ui.HoverSoft, Ui.Border, Ui.Text, 8, new Thickness(14, 8, 14, 8));
-            b.Margin = new Thickness(8, 0, 0, 0);
-            AutomationProperties.SetName(b, text);
-            b.Click += (_, _) => action();
-            _actions.Children.Add(b);
-        }
-        if (state == LinkState.Off) { Button("Turn on", () => _host.SetTool(ToolCatalog.DevPad, true), primary: true); return; }
-        if (state == LinkState.NeedsPermission) Button("Allow", Allow, primary: true);
-        if (state == LinkState.Problem) Button("Try again", _link.Retry, primary: true);
-        if (state is LinkState.Waiting or LinkState.Connected)
-        {
-            if (has) Button("Forget " + name, Forget);
-            Button(has ? "Connect again" : "Connect iPhone", Connect, primary: !has);
-        }
-        Button("Turn off", () => _host.SetTool(ToolCatalog.DevPad, false));
-    }
-
-    private async void Allow()
-    {
-        if (await FirewallRule.AllowAsync()) _link.Retry();
-        else if (_shownState == LinkState.NeedsPermission) _detail.Text = "It was not allowed, so the iPhone can't connect. Press Allow and answer Yes.";
-    }
-
-    private void Connect() => new ConnectWindow(_link) { Owner = Window.GetWindow(this) }.ShowDialog();
-
-    private void Forget()
-    {
-        if (MessageBox.Show(Window.GetWindow(this)!, "Forget this phone? It can't use Dev Pad until you connect it again.", AppInfo.Name,
-                MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK) _link.Forget();
-    }
 
     // ------------------------------------------------------------------ pages and keys
 
@@ -195,8 +123,15 @@ internal sealed class DevPadPage : UserControl
         content.Children.Add(new TextBlock { Text = key.Name, FontSize = 12, Foreground = Ui.Text, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, Height = 34, Margin = new Thickness(0, 8, 0, 0) });
         var b = Ui.FlatButton(content, Ui.Page, Ui.HoverSoft, Ui.Text, 12, new Thickness(8, 14, 8, 6));
         b.Margin = new Thickness(0, 0, 10, 10);
-        b.ToolTip = key.Name + "\n" + key.Target;
-        AutomationProperties.SetName(b, "Key " + key.Name);
+        if (key.GKey > 0)
+            face.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(6), Background = Ui.Accent, Padding = new Thickness(5, 1, 5, 1), Margin = new Thickness(0, -8, -16, 0),
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+                Child = new TextBlock { Text = "G" + key.GKey, FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White },
+            });
+        b.ToolTip = key.Name + "\n" + key.Target + (key.GKey > 0 ? $"\nG{key.GKey} on the keyboard ({GKeys.Combination(key.GKey)})" : "");
+        AutomationProperties.SetName(b, "Key " + key.Name + (key.GKey > 0 ? ", G" + key.GKey : ""));
         int at = page.Keys.FindIndex(k => k.Id == key.Id);
         b.Click += (_, _) =>
         {
@@ -208,6 +143,7 @@ internal sealed class DevPadPage : UserControl
                     if (!ok) MessageBox.Show(message, AppInfo.Name);
                 }),
                 ("Rename…", () => Rename("Rename key", key.Name, n => _link.Pad.Update(p => Key(p, key.Id, k => k.Name = n)))),
+                (key.GKey > 0 ? $"Keyboard key: G{key.GKey}…" : "Keyboard key…", () => GKeyMenu(b, key, pages)),
                 ("Move left", at > 0 ? () => Move(key.Id, -1) : null),
                 ("Move right", at < page.Keys.Count - 1 ? () => Move(key.Id, 1) : null),
             };
@@ -226,6 +162,26 @@ internal sealed class DevPadPage : UserControl
             Menu(b, items.ToArray());
         };
         return b;
+    }
+
+    /// <summary>Which G key of the keyboard opens this too.</summary>
+    private void GKeyMenu(Button at, PadKey key, List<PadPage> pages)
+    {
+        void Set(int g) => _link.Pad.Update(all =>
+        {
+            foreach (var k in all.SelectMany(p => p.Keys)) if (k.GKey == g) k.GKey = 0; // it moves here
+            Key(all, key.Id, k => k.GKey = g);
+        });
+        var taken = _host.GKeys.Taken;
+        var items = new List<(string, Action?)> { ("In your keyboard's program, set G1 to " + GKeys.Combination(1) + ", G2 to " + GKeys.Combination(2) + " and so on", null), ("-", null) };
+        for (int n = 1; n <= PadLayout.GKeys; n++)
+        {
+            int g = n;
+            var used = pages.SelectMany(p => p.Keys).FirstOrDefault(k => k.GKey == g);
+            items.Add(($"G{g}" + (used == null ? "" : used.Id == key.Id ? "  (this one)" : $"  (now {used.Name})") + (taken.Contains(g) ? "  - another program uses it" : ""), () => Set(g)));
+        }
+        if (key.GKey > 0) { items.Add(("-", null)); items.Add(("No keyboard key", () => _link.Pad.Update(all => Key(all, key.Id, k => k.GKey = 0)))); }
+        Menu(at, items.ToArray());
     }
 
     private static void Key(List<PadPage> pages, string id, Action<PadKey> change)

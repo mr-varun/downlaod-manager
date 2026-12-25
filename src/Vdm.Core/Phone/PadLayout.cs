@@ -35,6 +35,9 @@ public sealed class PadKey
     /// <summary>For an app: its exe, used to find a window that is already open. Null when unknown.</summary>
     public string? Program { get; set; }
 
+    /// <summary>1 to 6: the G key of a keyboard that opens this too (it sends Ctrl+Alt+Shift+1 ... 6). 0 = none.</summary>
+    public int GKey { get; set; }
+
     public static string NewId() => Guid.NewGuid().ToString("N")[..12];
 }
 
@@ -51,7 +54,7 @@ public sealed class PadPage
 /// </summary>
 public sealed class PadLayout
 {
-    public const int MaxName = 40;
+    public const int MaxName = 40, GKeys = 6;
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
     private readonly object _gate = new();
     private readonly string _path;
@@ -92,12 +95,13 @@ public sealed class PadLayout
     private static List<PadPage> Copy(List<PadPage> pages) => pages.Select(p => new PadPage
     {
         Id = p.Id, Name = p.Name,
-        Keys = p.Keys.Select(k => new PadKey { Id = k.Id, Name = k.Name, Kind = k.Kind, Target = k.Target, Program = k.Program }).ToList(),
+        Keys = p.Keys.Select(k => new PadKey { Id = k.Id, Name = k.Name, Kind = k.Kind, Target = k.Target, Program = k.Program, GKey = k.GKey }).ToList(),
     }).ToList();
 
     private static void Normalize(List<PadPage> pages)
     {
         var seen = new HashSet<string>();
+        var gKeys = new HashSet<int>();
         string Unique(string? id) { if (string.IsNullOrWhiteSpace(id) || !seen.Add(id)) { id = PadKey.NewId(); seen.Add(id); } return id; }
         static string Name(string? s, string fallback)
         {
@@ -112,7 +116,12 @@ public sealed class PadLayout
             p.Name = Name(p.Name, "Page");
             p.Keys ??= new();
             p.Keys.RemoveAll(k => k == null || !PadKinds.IsValid(k.Kind, k.Target));
-            foreach (var k in p.Keys) { k.Id = Unique(k.Id); k.Name = Name(k.Name, "Key"); }
+            foreach (var k in p.Keys)
+            {
+                k.Id = Unique(k.Id);
+                k.Name = Name(k.Name, "Key");
+                if (k.GKey is < 1 or > GKeys || !gKeys.Add(k.GKey)) k.GKey = 0; // one app for each G key
+            }
         }
         if (pages.Count == 0) pages.Add(new PadPage { Name = "Home" });
     }

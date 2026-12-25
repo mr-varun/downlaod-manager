@@ -28,10 +28,13 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
     private readonly ConcurrentDictionary<string, (string Target, string? Png)> _icons = new();
     private readonly ConcurrentDictionary<string, DateTime> _lastPress = new();
     private readonly Saved _saved;
+    private readonly InputSender _input = new();
     private CancellationTokenSource? _run;
     private CancellationTokenSource? _wake;
     private PhoneServer? _server;
 
+    /// <summary>Tells whether a tool is on. The phone sees and can use only those.</summary>
+    public Func<string, bool> IsOn { get; set; } = _ => false;
     public PadLayout Pad { get; }
     public PhonePairing Pairing { get; }
     public LinkState State { get; private set; } = LinkState.Off;
@@ -81,6 +84,14 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
         Set(LinkState.Off, "");
     }
 
+    /// <summary>A tool was turned on or off while the link keeps running for another one.</summary>
+    public void ToolsChanged()
+    {
+        if (!IsOn(ToolCatalog.MouseKeyboard)) _input.ReleaseAll();
+        _server?.SendPad();
+        Changed?.Invoke();
+    }
+
     /// <summary>Tries again now, for example after the firewall rule was added.</summary>
     public void Retry() { lock (_gate) try { _wake?.Cancel(); } catch (ObjectDisposedException) { /* between two tries */ } }
 
@@ -94,6 +105,7 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
     {
         SystemEvents.PowerModeChanged -= OnPower;
         Stop();
+        _input.Dispose();
     }
 
     private void OnPower(object sender, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Retry(); }
@@ -149,7 +161,11 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
         var ip = await wifi.AddressAsync(ct).ConfigureAwait(false);
         if (ip == null) return wifi.Ended.IsCompleted ? await wifi.Ended.ConfigureAwait(false) : "This PC's Wi-Fi can't make its own network.";
         using var server = new PhoneServer(new IPEndPoint(ip, Port), this, Pairing);
-        void Show() => Set(server.PhoneConnected ? LinkState.Connected : LinkState.Waiting, "");
+        void Show()
+        {
+            _input.ReleaseAll(); // whatever the last connection held down
+            Set(server.PhoneConnected ? LinkState.Connected : LinkState.Waiting, "");
+        }
         server.ConnectionChanged += Show;
         lock (_gate) _server = server;
         try
@@ -160,6 +176,7 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
         finally
         {
             server.ConnectionChanged -= Show;
+            _input.ReleaseAll();
             lock (_gate) _server = null;
         }
     }
@@ -168,12 +185,15 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
 
     public object PadForPhone() => new
     {
-        pages = Pad.Pages.Select(p => new { name = p.Name, keys = p.Keys.Select(k => new { id = k.Id, name = k.Name, icon = IconOf(k) }) }),
+        tools = ToolCatalog.All.Where(t => IsOn(t.Id)).Select(t => t.Id),
+        pages = !IsOn(ToolCatalog.DevPad) ? Array.Empty<object>() : Pad.Pages.Select(p => new { name = p.Name, keys = p.Keys.Select(k => new { id = k.Id, name = k.Name, icon = IconOf(k) }) }).ToArray<object>(),
     };
+
+    public void Input(PhoneInput input) { if (IsOn(ToolCatalog.MouseKeyboard)) _input.Do(input); }
 
     public Task<(bool Ok, string Message)> PressAsync(string keyId)
     {
-        var key = Pad.Find(keyId);
+        var key = IsOn(ToolCatalog.DevPad) ? Pad.Find(keyId) : null;
         if (key == null) return Task.FromResult((false, "This key is no longer there"));
         var now = DateTime.UtcNow;
         if (_lastPress.TryGetValue(key.Id, out var last) && now - last < TimeSpan.FromMilliseconds(600)) return Task.FromResult((true, ""));

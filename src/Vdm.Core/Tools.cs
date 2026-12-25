@@ -23,11 +23,11 @@ public static class ToolCatalog
         }, Ready: true),
         new(MouseKeyboard, "Mouse + keyboard", "Your iPhone as a touchpad and keyboard for this PC.", new[]
         {
-            "Tap, right-click, drag and two-finger scroll",
+            "Slide to move, tap to click, two fingers to scroll or right-click",
             "Full keyboard with Ctrl, Alt, Win and F-keys",
             "Media and volume keys",
             "A box to type or dictate long text",
-        }, Ready: false),
+        }, Ready: true),
         new(Voice, "Voice assistant", "Say what you want and Saathi does it.", new[]
         {
             "Open apps, pause downloads, change the volume, lock the PC",
