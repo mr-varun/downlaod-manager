@@ -40,6 +40,13 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 
 `ToolCatalog` in `Vdm.Core/Tools.cs` lists them; `Ready: false` shows a tool as "coming soon" and keeps it off whatever the settings file says (`AppSettings.IsToolOn`). The sidebar lists them under the downloads, and `ToolPage` takes the place of the download list. Every tool is off by default. The phone side is a web page served by the app (no APK), over the PC's own Wi-Fi. The user's own apps, links and keys stay in the data folder, never in this public repository.
 
+- **Core** (`src/Vdm.Core/Phone`, tested): `PadLayout` (pages and keys, `devpad.json`), `PhonePairing` (one phone; one-time code + approval on the PC, only the key's hash is stored), `PhoneServer` (own small HTTP + WebSocket server), `web/` (the phone page, embedded).
+- **App** (`src/Vdm.App/DevPad`): `PhoneLink` runs it all (state, retry, `phone.json`), `DirectWifi` (Wi-Fi Direct in legacy mode), `FirewallRule`, `KeyLauncher`, `ShellIcons`, and the windows.
+- The server binds only to the Wi-Fi Direct address, never to all addresses. The phone sends a key **id**, never a path or command; anything it sends before pairing must do nothing.
+- Never start listening before `FirewallRule.IsAllowed()`: Windows would show its own question and may add a block rule.
+- Port 47800; a test copy (`VDM_TEST_DIR`) uses 47801 and its own firewall rule for the Debug exe path.
+- Without HTTPS, Safari gives the page no wake lock and no microphone.
+
 ## Architecture
 
 The app was called "Varun Download Manager" until 2026-12-20. The internal names `com.varun.vdm` (native host) and the mutex in `Program.cs` keep the old name on purpose, so installed copies and the extension keep working.
@@ -91,6 +98,6 @@ VDM.exe: AppHost.HandleRequestAsync -> DownloadManager -> DownloadEngine
 
 ### Running a dev build
 
-Set `VDM_TEST_DIR` to a folder to run a test copy next to the installed one: own data, tools, mutex and pipe, and no registry changes. `VDM.NativeHost.exe` started with the same variable talks to that copy. Without it:
+Set `VDM_TEST_DIR` to a folder to run a test copy next to the installed one: own data, tools, mutex, pipe and phone port, and no registry changes. `VDM.NativeHost.exe` started with the same variable talks to that copy. Without it:
 
 A dev build uses the same data as the installed copy: `%LOCALAPPDATA%\VDM` (`settings.json`, `downloads.json`, `error.log`). Only one copy can run, so if VDM is already in the tray, a new one passes its link over and exits. On start the app also rewrites the "start with Windows" registry entry from the settings, and, if `VDM.NativeHost.exe` is next to it, points the browsers' native host to its own folder.

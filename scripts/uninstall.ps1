@@ -27,4 +27,5 @@ Remove-Item (Join-Path $dataDir "$hostName.json") -Force -ErrorAction SilentlyCo
 if ($RemoveData) { Remove-Item $dataDir -Recurse -Force -ErrorAction SilentlyContinue }
 Set-Location $env:TEMP
 Remove-Item $installDir -Recurse -Force -ErrorAction SilentlyContinue
+Write-Host "If you used Dev Pad: the Windows Firewall rule 'Saathi phone link' stays (removing it needs an administrator)."
 Write-Host "Saathi was removed. Remove the extension from chrome://extensions or edge://extensions as well."

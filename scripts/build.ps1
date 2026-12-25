@@ -29,7 +29,7 @@ try {
     dotnet publish src\Vdm.NativeHost -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:PublishTrimmed=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o $out
     Assert-LastExit 'Publishing VDM.NativeHost.exe'
     Copy-Item extension (Join-Path $out 'extension') -Recurse -Force
-    Copy-Item scripts\install.ps1, scripts\install.cmd, scripts\uninstall.ps1, README.md, LICENSE $out -Force
+    Copy-Item scripts\install.ps1, scripts\install.cmd, scripts\uninstall.ps1, README.md, LICENSE, THIRD-PARTY.md $out -Force
     Write-Host "Built into $out"
 } finally {
     Pop-Location

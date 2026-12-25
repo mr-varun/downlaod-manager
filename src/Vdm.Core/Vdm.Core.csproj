@@ -6,4 +6,8 @@
     <RootNamespace>Vdm.Core</RootNamespace>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The phone page, served by PhoneServer -->
+    <EmbeddedResource Include="Phone\web\*" LogicalName="phone/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

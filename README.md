@@ -11,13 +11,29 @@ Up to version 1.2.0 it was called VDM (Varsha Download Manager). The program fil
 
 ## Tools
 
-Shown in the app as "coming soon". Each one will be off until you turn it on in **Settings > Tools**.
+Every tool is off until you turn it on.
 
-| Tool | What it will do |
+| Tool | What it does |
 |---|---|
-| Dev Pad | App icons on your iPhone: tap one and the app opens on the PC, over the PC's own Wi-Fi |
-| Mouse + keyboard | Your iPhone as a touchpad and keyboard for the PC |
-| Voice assistant | Spoken commands such as "open the browser" or "pause downloads", offline |
+| Dev Pad | App icons on your phone: tap one and the app opens on the PC |
+| Mouse + keyboard | Coming soon: your phone as a touchpad and keyboard for the PC |
+| Voice assistant | Coming soon: spoken commands such as "open the browser" or "pause downloads", offline |
+
+### Dev Pad
+
+Pages of keys for apps, files, folders and websites. An app that is already open comes to the front. There is
+nothing to install on the phone: it opens a web page that the PC serves on a small Wi-Fi of its own (Wi-Fi Direct),
+so it needs no router and no internet, and the PC stays on its normal Wi-Fi.
+
+1. Open **Dev Pad**, press **Turn on**, then **Allow** (Windows Firewall, needs an administrator once).
+2. Press **Connect iPhone** and scan the two codes: the first joins the Wi-Fi, the second opens the page.
+3. Press **Allow** on the PC. On the phone use **Share > Add to Home Screen**.
+4. Press **Add key** and choose what the keys open.
+
+How it is protected: the page is served only on the PC's own Wi-Fi, never on your home network. One phone at a time
+can be paired, with a code that works once and your approval on the PC. The phone only sends which key was tapped,
+so it can open nothing that you didn't add. The connection is not HTTPS: it is protected by the Wi-Fi password.
+Windows allows only one of Mobile hotspot and Dev Pad at a time.
 
 ## What it does
 
@@ -112,6 +128,7 @@ downloading unless the site offers it or you have permission.
 - If the download list is ever damaged, Saathi keeps it as downloads.json.damaged-<time> and starts a new one
 - Partly downloaded files sit next to the final file as `name.<id>.vdmpart` until they finish
   (videos from sites: in a hidden folder `.vdm-<id>`).
+- Dev Pad: keys in `devpad.json`, the Wi-Fi password (encrypted) and the paired phone in `phone.json`, same folder
 - Problems are logged to %LOCALAPPDATA%\VDM\error.log
 
 ## Build from source
@@ -119,7 +136,7 @@ downloading unless the site offers it or you have permission.
 Needs the .NET 8 SDK or newer. Run these commands in the repository folder.
 
 ```
-dotnet test tests/Vdm.Core.Tests           # 85 tests, runs on Windows, Linux or macOS
+dotnet test tests/Vdm.Core.Tests           # 103 tests, runs on Windows, Linux or macOS
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1   # Windows: builds publish\VDM
 ```
 
@@ -151,4 +168,5 @@ only your Windows user can open, to the running Saathi app, and starts Saathi if
 
 ## License
 
-MIT. See the [LICENSE](LICENSE) file.
+MIT. See the [LICENSE](LICENSE) file. The QR codes are made with [QRCoder](https://github.com/Shane32/QRCoder) (MIT, see
+[THIRD-PARTY.md](THIRD-PARTY.md)).

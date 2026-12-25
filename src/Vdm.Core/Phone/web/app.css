@@ -1,0 +1,38 @@
+:root { --bg:#0f172a; --tile:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#2563eb; --good:#22c55e; --bad:#f87171; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+[hidden] { display:none !important; }
+html, body { height:100%; margin:0; }
+body { background:var(--bg); color:var(--text); font:16px -apple-system, system-ui, sans-serif; display:flex; flex-direction:column; overflow:hidden;
+  -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+header { display:flex; align-items:center; gap:12px; padding:calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 18px) 10px calc(env(safe-area-inset-left) + 14px); }
+#tabs { flex:1; display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; }
+#tabs::-webkit-scrollbar { display:none; }
+#tabs button { flex:none; border:0; border-radius:12px; padding:11px 16px; font:600 15px inherit; font-family:inherit; color:var(--muted); background:transparent; }
+#tabs button.on { background:var(--tile); color:#fff; }
+#dot { width:11px; height:11px; border-radius:50%; background:#f59e0b; flex:none; }
+#dot.on { background:var(--good); }
+#pages { flex:1; display:flex; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; scrollbar-width:none; }
+#pages::-webkit-scrollbar { display:none; }
+.page { flex:0 0 100%; scroll-snap-align:start; scroll-snap-stop:always; overflow-y:auto; display:grid; align-content:start; gap:18px 12px;
+  grid-template-columns:repeat(auto-fill, minmax(78px, 1fr));
+  padding:10px calc(env(safe-area-inset-right) + 18px) calc(env(safe-area-inset-bottom) + 24px) calc(env(safe-area-inset-left) + 18px); }
+.key { border:0; background:none; padding:0; color:var(--text); font-family:inherit; display:flex; flex-direction:column; align-items:center; gap:8px; touch-action:manipulation; min-width:0; }
+.key .tile { width:100%; max-width:92px; aspect-ratio:1; border-radius:22%; background:var(--tile); display:flex; align-items:center; justify-content:center; font-size:30px; font-weight:700; color:#fff;
+  transition:transform .12s, box-shadow .2s; }
+.key img { width:62%; height:62%; object-fit:contain; pointer-events:none; }
+.key .name { font-size:12.5px; line-height:1.25; max-width:100%; text-align:center; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+.key:active .tile { transform:scale(.92); }
+.key.busy .tile { box-shadow:0 0 0 3px var(--accent); }
+.key.ok .tile { box-shadow:0 0 0 3px var(--good); }
+.key.bad .tile { box-shadow:0 0 0 3px var(--bad); }
+.c1 .tile { background:#1d4ed8; } .c2 .tile { background:#7c3aed; } .c3 .tile { background:#be185d; } .c4 .tile { background:#047857; } .c5 .tile { background:#b45309; }
+.empty { grid-column:1/-1; color:var(--muted); text-align:center; padding:60px 20px; line-height:1.5; }
+body.off #pages { opacity:.35; pointer-events:none; }
+#pair { position:fixed; inset:0; background:var(--bg); display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; text-align:center; }
+#pair img { border-radius:18px; } #pair h1 { font-size:24px; margin:20px 0 6px; } #pair p { color:var(--muted); line-height:1.5; max-width:320px; margin:0 0 22px; } #pair b { color:var(--text); }
+#pair form { display:flex; flex-direction:column; gap:12px; width:min(280px, 100%); }
+#pair input { font:600 22px ui-monospace, monospace; letter-spacing:4px; text-align:center; padding:14px; border-radius:14px; border:1px solid #334155; background:var(--tile); color:#fff; text-transform:uppercase; -webkit-user-select:text; user-select:text; }
+#pair button { font:600 17px inherit; font-family:inherit; padding:15px; border:0; border-radius:14px; background:var(--accent); color:#fff; }
+#pair button:disabled { opacity:.5; }
+#note { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 22px); transform:translate(-50%, 20px); background:#334155; color:#fff; padding:12px 18px; border-radius:14px; font-size:14.5px; max-width:86vw; opacity:0; pointer-events:none; transition:.2s; }
+#note.on { opacity:1; transform:translate(-50%, 0); }

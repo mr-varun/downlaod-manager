@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Saathi">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0f172a">
+  <title>Saathi</title>
+  <link rel="apple-touch-icon" href="/icon.png">
+  <link rel="icon" href="/icon.png">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header>
+    <nav id="tabs"></nav>
+    <span id="dot" role="status" aria-label="Connecting"></span>
+  </header>
+  <main id="pages"></main>
+  <section id="pair" hidden>
+    <img src="/icon.png" alt="" width="72" height="72">
+    <h1>Connect to Saathi</h1>
+    <p id="pairText">On the PC open <b>Dev Pad</b>, press <b>Connect iPhone</b> and type the code shown there.</p>
+    <form id="pairForm">
+      <input id="code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="8" placeholder="Code" aria-label="Code">
+      <button>Connect</button>
+    </form>
+  </section>
+  <div id="note" role="status"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -28,6 +28,7 @@ internal sealed class AppHost
     public DownloadManager Manager { get; private set; } = null!;
     public AppSettings Settings { get; private set; } = null!;
     public MainWindow Window { get; private set; } = null!;
+    public PhoneLink Link { get; private set; } = null!;
     public static AppHost Current { get; private set; } = null!;
 
     public AppHost(Application app)
@@ -55,6 +56,7 @@ internal sealed class AppHost
 
         Manager = new DownloadManager(Settings, WindowsIntegration.StatePath);
         Manager.Engine.Sites.Tools = new MediaTools(Path.Combine(WindowsIntegration.DataDir, "tools"));
+        Link = new PhoneLink();
         Window = new MainWindow(this);
         Manager.Load();
         Manager.DownloadCompleted += item => _app.Dispatcher.BeginInvoke(() => OnCompleted(item));
@@ -68,6 +70,7 @@ internal sealed class AppHost
         try { WindowsIntegration.SetStartWithWindows(Settings.StartWithWindows); } catch (Exception ex) { WindowsIntegration.Log(ex, "Startup setting"); }
 
         _ = Task.Run(() => Ipc.ServeAsync(HandleRequestAsync, _ipcCts.Token));
+        RunTools();
 
         if (!(background || Settings.StartMinimized)) ShowMainWindow();
         else Window.EnsureHandleForClipboard();
@@ -149,8 +152,24 @@ internal sealed class AppHost
         Settings = s;
         s.Save(WindowsIntegration.SettingsPath);
         Manager.UpdateSettings(s);
+        RunTools();
         try { WindowsIntegration.SetStartWithWindows(s.StartWithWindows); }
         catch (Exception ex) { MessageBox.Show("Couldn't change the start with Windows setting: " + ex.Message, AppInfo.Name); }
+    }
+
+    /// <summary>Starts and stops what the tools need, following the settings.</summary>
+    private void RunTools()
+    {
+        if (Settings.IsToolOn(ToolCatalog.DevPad)) Link.Start();
+        else Link.Stop();
+    }
+
+    public void SetTool(string id, bool on)
+    {
+        Settings.EnabledTools.Remove(id);
+        if (on) Settings.EnabledTools.Add(id);
+        Settings.Save(WindowsIntegration.SettingsPath);
+        RunTools();
     }
 
     /// <summary>Called when the main window is closed with the X button.</summary>
@@ -205,6 +224,7 @@ internal sealed class AppHost
     {
         _ipcCts.Cancel();
         WindowsIntegration.KeepAwake(false);
+        try { Link?.Dispose(); } catch (Exception ex) { WindowsIntegration.Log(ex, "Shutdown"); }
         try { Manager.Dispose(); } catch (Exception ex) { WindowsIntegration.Log(ex, "Shutdown"); }
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
     }

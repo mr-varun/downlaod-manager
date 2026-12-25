@@ -20,7 +20,7 @@ public static class ToolCatalog
             "An app that is already open comes to the front",
             "Works over this PC's own Wi-Fi, without a router or internet",
             "Opens only what you added here",
-        }, Ready: false),
+        }, Ready: true),
         new(MouseKeyboard, "Mouse + keyboard", "Your iPhone as a touchpad and keyboard for this PC.", new[]
         {
             "Tap, right-click, drag and two-finger scroll",

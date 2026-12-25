@@ -1,0 +1,290 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace Vdm.Core;
+
+/// <summary>What the phone page needs from the app.</summary>
+public interface IPhoneHost
+{
+    /// <summary>The pages and keys to draw, as an object that is sent as JSON.</summary>
+    object PadForPhone();
+
+    /// <summary>Opens the key with this id. Returns a short message for the phone.</summary>
+    Task<(bool Ok, string Message)> PressAsync(string keyId);
+}
+
+/// <summary>
+/// The small web server behind the phone page. It listens on one address only (the PC's own Wi-Fi). The page itself
+/// is open to anyone on that Wi-Fi; everything else goes over one WebSocket that must first show the paired key.
+/// </summary>
+public sealed class PhoneServer : IDisposable
+{
+    private const int MaxHeader = 16 * 1024, MaxMessage = 8 * 1024, MaxConnections = 16;
+    private readonly IPhoneHost _host;
+    private readonly PhonePairing _pairing;
+    private readonly TcpListener _listener;
+    private readonly CancellationTokenSource _cts = new();
+    private readonly object _gate = new();
+    private readonly TimeSpan _silence;
+    private Session? _phone;
+    private int _connections;
+
+    public IPEndPoint Address { get; }
+    public bool PhoneConnected { get { lock (_gate) return _phone != null; } }
+
+    /// <summary>Raised on a background thread when the paired phone connects or goes away.</summary>
+    public event Action? ConnectionChanged;
+
+    /// <param name="silence">A phone that says nothing for this long is gone (the page pings every few seconds).</param>
+    public PhoneServer(IPEndPoint address, IPhoneHost host, PhonePairing pairing, TimeSpan? silence = null)
+    {
+        _host = host;
+        _pairing = pairing;
+        _silence = silence ?? TimeSpan.FromSeconds(15);
+        _listener = new TcpListener(address);
+        _listener.Start();
+        Address = (IPEndPoint)_listener.LocalEndpoint;
+        _ = Task.Run(AcceptAsync);
+    }
+
+    /// <summary>Sends the current keys to the phone, after a change on the PC.</summary>
+    public void SendPad()
+    {
+        Session? s;
+        lock (_gate) s = _phone;
+        if (s != null) _ = Task.Run(() => s.SendAsync(PadMessage()));
+    }
+
+    /// <summary>Disconnects the phone, after it was forgotten on the PC.</summary>
+    public void DropPhone()
+    {
+        Session? s;
+        lock (_gate) s = _phone;
+        s?.Close();
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _listener.Stop();
+        DropPhone();
+    }
+
+    private object PadMessage() => new { t = "pad", pad = _host.PadForPhone() };
+
+    private async Task AcceptAsync()
+    {
+        while (!_cts.IsCancellationRequested)
+        {
+            TcpClient client;
+            try { client = await _listener.AcceptTcpClientAsync(_cts.Token).ConfigureAwait(false); }
+            catch (SocketException) when (!_cts.IsCancellationRequested) { continue; }
+            catch (Exception) { return; }
+            if (Interlocked.Increment(ref _connections) > MaxConnections) { Interlocked.Decrement(ref _connections); client.Dispose(); continue; }
+            _ = Task.Run(async () =>
+            {
+                try { using (client) await HandleAsync(client).ConfigureAwait(false); }
+                catch (Exception) { /* the phone went away, or sent something that isn't ours */ }
+                finally { Interlocked.Decrement(ref _connections); }
+            });
+        }
+    }
+
+    private async Task HandleAsync(TcpClient client)
+    {
+        client.NoDelay = true;
+        var stream = client.GetStream();
+        string? head;
+        using (var limit = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token))
+        {
+            limit.CancelAfter(TimeSpan.FromSeconds(10));
+            head = await ReadHeadAsync(stream, limit.Token).ConfigureAwait(false);
+        }
+        if (head == null) return;
+        var lines = head.Split("\r\n");
+        var first = lines[0].Split(' ');
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in lines.Skip(1))
+        {
+            int i = line.IndexOf(':');
+            if (i > 0) headers[line[..i].Trim()] = line[(i + 1)..].Trim();
+        }
+        string Header(string n) => headers.TryGetValue(n, out var v) ? v : "";
+
+        // A web page on another site must not reach this server through a made-up name (DNS rebinding).
+        if (first.Length != 3 || Header("Host") != Address.ToString()) { await SendAsync(stream, "400 Bad Request", "text/plain", "Bad request"u8.ToArray()).ConfigureAwait(false); return; }
+        if (first[0] != "GET") { await SendAsync(stream, "405 Method Not Allowed", "text/plain", "Not allowed"u8.ToArray()).ConfigureAwait(false); return; }
+
+        var path = first[1].Split('?')[0];
+        if (path == "/ws")
+        {
+            var key = Header("Sec-WebSocket-Key");
+            if (key.Length == 0 || Header("Origin") != "http://" + Address) { await SendAsync(stream, "403 Forbidden", "text/plain", "Forbidden"u8.ToArray()).ConfigureAwait(false); return; }
+            var accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+            await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n"), _cts.Token).ConfigureAwait(false);
+            using var ws = WebSocket.CreateFromStream(stream, new WebSocketCreationOptions { IsServer = true });
+            await TalkAsync(new Session(ws, client)).ConfigureAwait(false);
+            return;
+        }
+        var (file, type) = path switch
+        {
+            "/" => ("index.html", "text/html; charset=utf-8"),
+            "/app.js" => ("app.js", "text/javascript; charset=utf-8"),
+            "/app.css" => ("app.css", "text/css; charset=utf-8"),
+            "/icon.png" => ("icon.png", "image/png"),
+            _ => ("", ""),
+        };
+        if (file.Length == 0) await SendAsync(stream, "404 Not Found", "text/plain", "Not found"u8.ToArray()).ConfigureAwait(false);
+        else await SendAsync(stream, "200 OK", type, WebFile(file)).ConfigureAwait(false);
+    }
+
+    private static async Task<string?> ReadHeadAsync(Stream stream, CancellationToken ct)
+    {
+        var buffer = new byte[MaxHeader];
+        int n = 0;
+        while (n < buffer.Length)
+        {
+            int got = await stream.ReadAsync(buffer.AsMemory(n), ct).ConfigureAwait(false);
+            if (got == 0) return null;
+            n += got;
+            int end = buffer.AsSpan(0, n).IndexOf("\r\n\r\n"u8);
+            if (end >= 0) return Encoding.ASCII.GetString(buffer, 0, end);
+        }
+        return null;
+    }
+
+    private async Task SendAsync(Stream s, string status, string type, byte[] body)
+    {
+        var head = $"HTTP/1.1 {status}\r\nContent-Type: {type}\r\nContent-Length: {body.Length}\r\nCache-Control: no-cache\r\nConnection: close\r\n" +
+                   "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n" +
+                   $"Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ws://{Address}; base-uri 'none'; form-action 'none'\r\n\r\n";
+        await s.WriteAsync(Encoding.ASCII.GetBytes(head), _cts.Token).ConfigureAwait(false);
+        await s.WriteAsync(body, _cts.Token).ConfigureAwait(false);
+        await s.FlushAsync(_cts.Token).ConfigureAwait(false);
+    }
+
+    internal static byte[] WebFile(string name)
+    {
+        using var s = typeof(PhoneServer).Assembly.GetManifestResourceStream("phone/" + name) ?? throw new FileNotFoundException(name);
+        var m = new MemoryStream();
+        s.CopyTo(m);
+        return m.ToArray();
+    }
+
+    // ------------------------------------------------------------------ the conversation
+
+    private async Task TalkAsync(Session s)
+    {
+        var buffer = new byte[MaxMessage];
+        try
+        {
+            while (true)
+            {
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+                limit.CancelAfter(_silence);
+                int n = 0;
+                while (true)
+                {
+                    var r = await s.Ws.ReceiveAsync(buffer.AsMemory(n), limit.Token).ConfigureAwait(false);
+                    if (r.MessageType != WebSocketMessageType.Text) return;
+                    n += r.Count;
+                    if (r.EndOfMessage) break;
+                    if (n == buffer.Length) return; // nothing the page sends is this long
+                }
+                using var doc = JsonDocument.Parse(buffer.AsMemory(0, n));
+                var m = doc.RootElement;
+                string Text(string name) => m.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+                switch (Text("t"))
+                {
+                    case "hello":
+                        if (s.Known) break;
+                        if (_pairing.IsKnown(Text("key"))) { s.Known = true; await WelcomeAsync(s).ConfigureAwait(false); }
+                        else await s.SendAsync(new { t = "unknown" }).ConfigureAwait(false);
+                        break;
+                    case "pair":
+                        if (s.Known) break;
+                        // The PC now asks "allow this phone?", which takes a while: keep answering the pings.
+                        var (code, name) = (Text("code"), Text("name"));
+                        _ = Task.Run(() => PairAsync(s, code, name));
+                        break;
+                    case "press":
+                        if (!s.Known) return;
+                        var id = Text("id");
+                        // Opening can wait for Windows (an admin question): don't hold up the pings.
+                        _ = Task.Run(async () =>
+                        {
+                            var (ok, message) = await _host.PressAsync(id).ConfigureAwait(false);
+                            await s.SendAsync(new { t = "done", id, ok, message }).ConfigureAwait(false);
+                        });
+                        break;
+                    case "ping":
+                        await s.SendAsync(new { t = "pong" }).ConfigureAwait(false);
+                        break;
+                    default: return;
+                }
+            }
+        }
+        finally
+        {
+            bool was;
+            lock (_gate) { s.Closed = true; was = _phone == s; if (was) _phone = null; }
+            s.Close();
+            if (was) ConnectionChanged?.Invoke();
+        }
+    }
+
+    private async Task PairAsync(Session s, string code, string name)
+    {
+        var (key, why) = await _pairing.TryPairAsync(code, name).ConfigureAwait(false);
+        if (key == null) { await s.SendAsync(new { t = "refused", why }).ConfigureAwait(false); return; }
+        s.Known = true;
+        await s.SendAsync(new { t = "paired", key }).ConfigureAwait(false);
+        await WelcomeAsync(s).ConfigureAwait(false);
+    }
+
+    private async Task WelcomeAsync(Session s)
+    {
+        Session? old;
+        lock (_gate)
+        {
+            if (s.Closed) return;
+            old = _phone;
+            _phone = s;
+        }
+        old?.Close(); // the same phone again (Safari and the Home Screen), or one that was replaced
+        ConnectionChanged?.Invoke();
+        await s.SendAsync(PadMessage()).ConfigureAwait(false);
+    }
+
+    private sealed class Session
+    {
+        private readonly SemaphoreSlim _sending = new(1, 1);
+        private readonly TcpClient _client;
+        public WebSocket Ws { get; }
+        public volatile bool Known;
+        public bool Closed; // under the server's _gate
+        public Session(WebSocket ws, TcpClient client) { Ws = ws; _client = client; }
+
+        public async Task SendAsync(object message)
+        {
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(message);
+            await _sending.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await Ws.SendAsync(bytes, WebSocketMessageType.Text, true, limit.Token).ConfigureAwait(false);
+            }
+            catch (Exception) { Close(); }
+            finally { _sending.Release(); }
+        }
+
+        public void Close()
+        {
+            try { _client.Close(); } catch (Exception) { }
+        }
+    }
+}

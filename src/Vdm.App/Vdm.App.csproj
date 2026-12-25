@@ -5,7 +5,9 @@
   -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <!-- The Windows version gives access to Wi-Fi Direct; the app still runs on Windows 10 1809 and newer. -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
@@ -20,6 +22,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
     <ProjectReference Include="..\Vdm.Core\Vdm.Core.csproj" />
     <EmbeddedResource Include="..\..\assets\vdm.ico" LogicalName="vdm.ico" />
   </ItemGroup>
