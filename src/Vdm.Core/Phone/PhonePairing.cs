@@ -10,6 +10,7 @@ namespace Vdm.Core;
 public sealed class PhonePairing
 {
     public const int MaxWrongCodes = 5;
+    public static readonly TimeSpan CodeLife = TimeSpan.FromMinutes(10);
     private const string Letters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L
     private readonly object _gate = new();
     private readonly TimeSpan _codeLife;
@@ -29,7 +30,7 @@ public sealed class PhonePairing
     public PhonePairing(string? keyHash = null, TimeSpan? codeLife = null)
     {
         _keyHash = string.IsNullOrWhiteSpace(keyHash) ? null : keyHash;
-        _codeLife = codeLife ?? TimeSpan.FromMinutes(10);
+        _codeLife = codeLife ?? CodeLife;
     }
 
     public bool HasPhone { get { lock (_gate) return _keyHash != null; } }

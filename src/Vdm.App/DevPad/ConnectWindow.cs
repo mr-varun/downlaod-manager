@@ -22,6 +22,9 @@ internal sealed class ConnectWindow : Window
     private readonly StackPanel _ask = new() { Orientation = Orientation.Horizontal, Visibility = Visibility.Collapsed };
     private TaskCompletionSource<bool>? _answer;
     private string? _shownUrl;
+    private bool _done;
+    // A code stops working after a while: show a new one before that, as long as nobody is using it.
+    private readonly System.Windows.Threading.DispatcherTimer _renew = new() { Interval = PhonePairing.CodeLife - TimeSpan.FromMinutes(1) };
 
     public ConnectWindow(PhoneLink link)
     {
@@ -64,8 +67,11 @@ internal sealed class ConnectWindow : Window
         link.Pairing.Approve = ApproveAsync;
         link.Pairing.Changed += OnPaired;
         link.Changed += OnLink;
+        _renew.Tick += (_, _) => { if (!_done && _ask.Visibility != Visibility.Visible) NewCode(); };
+        _renew.Start();
         Closed += (_, _) =>
         {
+            _renew.Stop();
             link.Pairing.EndCode();
             link.Pairing.Approve = _ => Task.FromResult(false);
             link.Pairing.Changed -= OnPaired;
@@ -149,6 +155,7 @@ internal sealed class ConnectWindow : Window
     private void OnPaired(string? hash, string? name) => Dispatcher.BeginInvoke(() =>
     {
         if (hash == null) return;
+        _done = true;
         _status.Text = $"{name} is connected. You can close this window.";
         _status.Foreground = Ui.Success;
         _pageQr.Opacity = 0.25;
