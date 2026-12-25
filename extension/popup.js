@@ -10,7 +10,7 @@ async function init() {
 
   const resp = await vdmSend({ action: "ping" });
   if (resp.ok) {
-    $("status").textContent = `Connected to VDM ${resp.version || ""}`.trim();
+    $("status").textContent = `Connected to Saathi ${resp.version || ""}`.trim();
     $("status").className = "status ok";
     if (Array.isArray(resp.captureExtensions) && resp.captureExtensions.length) {
       const big = Number.isFinite(resp.catchLargerThanMB) ? resp.catchLargerThanMB : settings.catchLargerThanMB;
@@ -18,10 +18,10 @@ async function init() {
       showTypes(resp.captureExtensions, big);
     }
   } else if (resp.notInstalled) {
-    $("status").textContent = "VDM isn't set up yet. Run VDM.exe once.";
+    $("status").textContent = "Saathi isn't set up yet. Run VDM.exe once.";
     $("status").className = "status bad";
   } else {
-    $("status").textContent = "VDM is closed. It opens when a download is caught.";
+    $("status").textContent = "Saathi is closed. It opens when a download is caught.";
     $("status").className = "status";
   }
 
@@ -67,7 +67,7 @@ function videoRow(tab, media) {
     const resp = await chrome.runtime.sendMessage({ type: "vdmPopupVideo", tabId: tab.id, media });
     button.textContent = resp && resp.ok ? "Sent" : "Failed";
     if (!resp || !resp.ok) {
-      $("status").textContent = (resp && resp.error) || "VDM didn't take the video";
+      $("status").textContent = (resp && resp.error) || "Saathi didn't take the video";
       $("status").className = "status bad";
     }
   });
@@ -110,7 +110,7 @@ $("add").addEventListener("click", async () => {
   const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
   const cookies = await vdmCookiesFor([url]);
   const resp = await vdmSend({ action: "add", url, referrer: (tabs[0] && tabs[0].url) || "", userAgent: navigator.userAgent, source: "popup", cookies });
-  $("status").textContent = resp.ok ? "Sent to VDM" : (resp.error || "VDM didn't take the link");
+  $("status").textContent = resp.ok ? "Sent to Saathi" : (resp.error || "Saathi didn't take the link");
   $("status").className = resp.ok ? "status ok" : "status bad";
   if (resp.ok) $("url").value = "";
 });

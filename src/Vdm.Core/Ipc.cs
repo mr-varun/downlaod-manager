@@ -51,9 +51,13 @@ public sealed class IpcResponse
 
 public static class AppInfo
 {
-    public const string Name = "VDM";
-    public const string FullName = "VDM - Varsha Download Manager";
-    public const string Version = "1.2.0";
+    /// <summary>The name people see. File names, folders, registry entries and the pipe keep "VDM" (see <see cref="InternalName"/>).</summary>
+    public const string Name = "Saathi";
+    public const string FullName = "Saathi - Personal Hub";
+
+    /// <summary>The app's name before 1.3.0, still used where installed copies look things up. Never change it.</summary>
+    public const string InternalName = "VDM";
+    public const string Version = "1.3.0";
     public const string NativeHostName = "com.varun.vdm";
 
     /// <summary>

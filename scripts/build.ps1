@@ -1,5 +1,5 @@
 <#
-  Builds VDM on Windows into .\publish\VDM (needs the .NET 8 SDK: https://dotnet.microsoft.com/download).
+  Builds Saathi on Windows into .\publish\VDM (needs the .NET 8 SDK: https://dotnet.microsoft.com/download).
   Runs the tests first and stops if a test or a build step fails.
 #>
 $ErrorActionPreference = 'Stop'

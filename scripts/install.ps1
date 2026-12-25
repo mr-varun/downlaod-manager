@@ -1,5 +1,5 @@
 <#
-  VDM - Varsha Download Manager: install for the current Windows user (no admin needed).
+  Saathi (was VDM - Varsha Download Manager): install for the current Windows user (no admin needed).
   Run from the unzipped VDM folder:  right-click install.cmd > Open, or
   powershell -ExecutionPolicy Bypass -File install.ps1 [-StartWithWindows] [-NoDesktopShortcut]
 #>
@@ -20,11 +20,11 @@ if (-not (Test-Path (Join-Path $source 'VDM.exe'))) {
 }
 
 # Close a running copy so its files can be replaced.
-# Closing the window may only hide VDM in the tray, so it's stopped if it's still there after a moment.
+# Closing the window may only hide it in the tray, so it's stopped if it's still there after a moment.
 Get-Process -Name 'VDM' -ErrorAction SilentlyContinue | ForEach-Object {
     $_.CloseMainWindow() | Out-Null
     if (-not $_.WaitForExit(800)) { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
-    if (-not $_.WaitForExit(10000)) { throw "VDM is still running. Exit it from the tray icon, then run the installer again." }
+    if (-not $_.WaitForExit(10000)) { throw "Saathi is still running. Exit it from the tray icon, then run the installer again." }
 }
 Get-Process -Name 'VDM.NativeHost' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
@@ -33,13 +33,13 @@ function Copy-Exe([string]$name) {
     for ($try = 1; ; $try++) {
         try { Copy-Item (Join-Path $source $name) $installDir -Force; return }
         catch [System.IO.IOException] {
-            if ($try -ge 20) { throw "Couldn't replace $name because it's still in use. Exit VDM from the tray icon, close your browsers, then run the installer again." }
+            if ($try -ge 20) { throw "Couldn't replace $name because it's still in use. Exit Saathi from the tray icon, close your browsers, then run the installer again." }
             Start-Sleep -Milliseconds 500
         }
     }
 }
 
-Write-Host "Copying VDM to $installDir"
+Write-Host "Copying Saathi to $installDir"
 New-Item -ItemType Directory -Force -Path $installDir | Out-Null
 Copy-Exe 'VDM.exe'
 Copy-Exe 'VDM.NativeHost.exe'
@@ -54,7 +54,7 @@ New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
 $manifestPath = Join-Path $dataDir "$hostName.json"
 $manifest = [ordered]@{
     name            = $hostName
-    description     = 'VDM - Varsha Download Manager browser bridge'
+    description     = 'Saathi browser bridge'
     path            = (Join-Path $installDir 'VDM.NativeHost.exe')
     type            = 'stdio'
     allowed_origins = @("chrome-extension://$extensionId/")
@@ -74,14 +74,17 @@ Write-Host "Browser bridge registered for Chrome, Edge and Brave."
 # Shortcuts
 $shell = New-Object -ComObject WScript.Shell
 $exe = Join-Path $installDir 'VDM.exe'
-$startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\VDM.lnk'
-$lnk = $shell.CreateShortcut($startMenu); $lnk.TargetPath = $exe; $lnk.WorkingDirectory = $installDir; $lnk.Description = 'VDM - Varsha Download Manager'; $lnk.Save()
+$startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Saathi.lnk'
+$lnk = $shell.CreateShortcut($startMenu); $lnk.TargetPath = $exe; $lnk.WorkingDirectory = $installDir; $lnk.Description = 'Saathi - Personal Hub'; $lnk.Save()
 if (-not $NoDesktopShortcut) {
-    $desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'VDM.lnk'
-    $lnk = $shell.CreateShortcut($desktop); $lnk.TargetPath = $exe; $lnk.WorkingDirectory = $installDir; $lnk.Description = 'VDM - Varsha Download Manager'; $lnk.Save()
+    $desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Saathi.lnk'
+    $lnk = $shell.CreateShortcut($desktop); $lnk.TargetPath = $exe; $lnk.WorkingDirectory = $installDir; $lnk.Description = 'Saathi - Personal Hub'; $lnk.Save()
 }
+# Shortcuts from before the program was renamed (up to 1.2.0).
+Remove-Item (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\VDM.lnk') -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'VDM.lnk') -Force -ErrorAction SilentlyContinue
 
-# Optional: start with Windows (can also be changed later in VDM's settings).
+# Optional: start with Windows (can also be changed later in Saathi's settings).
 if ($StartWithWindows) {
     Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'VDM' -Value "`"$exe`" --background"
     $settingsFile = Join-Path $dataDir 'settings.json'
@@ -95,7 +98,7 @@ if ($StartWithWindows) {
 }
 
 Write-Host ""
-Write-Host "VDM is installed. Last step, add the browser extension:" -ForegroundColor Green
+Write-Host "Saathi is installed. Last step, add the browser extension:" -ForegroundColor Green
 Write-Host "  1. Open chrome://extensions (or edge://extensions in Edge)"
 Write-Host "  2. Turn on Developer mode"
 Write-Host "  3. Click 'Load unpacked' and pick this folder:"

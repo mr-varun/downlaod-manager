@@ -30,7 +30,7 @@ function vdmSend(message) {
         if (chrome.runtime.lastError) {
           resolve({ ok: false, error: chrome.runtime.lastError.message, notInstalled: true });
         } else {
-          resolve(response || { ok: false, error: "No answer from VDM" });
+          resolve(response || { ok: false, error: "No answer from Saathi" });
         }
       });
     } catch (e) {

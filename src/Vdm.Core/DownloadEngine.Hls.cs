@@ -63,12 +63,12 @@ public sealed partial class DownloadEngine
         {
             var v = media.Pick(item.MediaHeight) ?? throw new FatalDownloadException("The stream lists no qualities");
             if (v.AudioUrl != null)
-                throw new FatalDownloadException("This stream keeps picture and sound apart: add it again so VDM uses its video tools");
+                throw new FatalDownloadException("This stream keeps picture and sound apart: add it again so Saathi uses its video tools");
             item.MediaPlaylistUrl = v.Url.AbsoluteUri;
             media = await LoadPlaylistAsync(http, v.Url, item, item.Referrer, item.UserAgent, ct).ConfigureAwait(false);
             if (media.IsMaster) throw new FatalDownloadException("The stream's quality list points to another list");
         }
-        if (!media.IsComplete) throw new FatalDownloadException("This is a live stream. VDM downloads only videos that have an end");
+        if (!media.IsComplete) throw new FatalDownloadException("This is a live stream. Saathi downloads only videos that have an end");
         if (media.IsProtected) throw new FatalDownloadException("This video is copy-protected (DRM), so it can't be downloaded");
         int count = media.Segments.Count;
         if (count == 0) throw new FatalDownloadException("The stream has no video pieces");

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -13,7 +14,7 @@ internal sealed class SettingsWindow : Window
     private readonly AppHost _host;
     private readonly TextBox _folder = new() { Padding = new Thickness(4, 3, 4, 3) };
     private readonly CheckBox _categories = Check("Sort files into category folders (Video, Music, Programs…)");
-    private readonly CheckBox _startWithWindows = Check("Start VDM when Windows starts");
+    private readonly CheckBox _startWithWindows = Check("Start Saathi when Windows starts");
     private readonly CheckBox _startMinimized = Check("Start hidden in the tray");
     private readonly CheckBox _closeToTray = Check("Keep running in the tray when the window is closed");
     private readonly CheckBox _keepAwake = Check("Stop the PC from sleeping while downloading");
@@ -27,6 +28,7 @@ internal sealed class SettingsWindow : Window
     private readonly TextBox _types = new() { TextWrapping = TextWrapping.Wrap, AcceptsReturn = false, Height = 64, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(4, 3, 4, 3) };
     private readonly TextBox _catchAll = new() { Width = 90, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(4, 3, 4, 3) };
     private readonly TextBlock _integration = Ui.Hint("");
+    private readonly Dictionary<string, CheckBox> _tools = new();
 
     private static CheckBox Check(string text) => new() { Content = text, Margin = new Thickness(0, 6, 0, 0) };
 
@@ -114,6 +116,16 @@ internal sealed class SettingsWindow : Window
         panel.Children.Add(getTools);
         panel.Children.Add(tools);
         panel.Children.Add(Ui.Hint("yt-dlp, ffmpeg and Deno, for YouTube and other video sites. If a site stops working, update them here."));
+
+        panel.Children.Add(Ui.SectionTitle("Tools"));
+        foreach (var t in ToolCatalog.All)
+        {
+            var c = _tools[t.Id] = Check(t.Ready ? t.Name : t.Name + " (coming soon)");
+            c.IsEnabled = t.Ready;
+            c.IsChecked = s.IsToolOn(t.Id);
+            panel.Children.Add(c);
+        }
+        panel.Children.Add(Ui.Hint("Every tool is off until you turn it on here."));
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(20, 10, 20, 14) };
         var cancel = Ui.DialogButton("Cancel");
@@ -213,6 +225,7 @@ internal sealed class SettingsWindow : Window
             ShowAddDialogForBrowser = _browserDialog.IsChecked == true,
             MonitorClipboard = _clipboard.IsChecked == true,
             CatchAllLargerThanMB = catchAll,
+            EnabledTools = _tools.Where(t => t.Value.IsChecked == true).Select(t => t.Key).ToList(),
             CaptureExtensions = _types.Text.Split(new[] { ' ', ',', ';', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries).ToList(),
         };
         _host.ApplySettings(s);

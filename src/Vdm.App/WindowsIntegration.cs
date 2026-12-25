@@ -51,8 +51,8 @@ internal static class WindowsIntegration
     {
         if (AppInfo.TestDir != null) return;
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
-        if (enabled) key.SetValue(AppInfo.Name, $"\"{ExePath}\" --background");
-        else if (key.GetValue(AppInfo.Name) != null) key.DeleteValue(AppInfo.Name, false);
+        if (enabled) key.SetValue(AppInfo.InternalName, $"\"{ExePath}\" --background");
+        else if (key.GetValue(AppInfo.InternalName) != null) key.DeleteValue(AppInfo.InternalName, false);
     }
 
     // ---------------------------------------------------------- Browser native messaging host
@@ -86,7 +86,7 @@ internal static class WindowsIntegration
             var manifest = new
             {
                 name = AppInfo.NativeHostName,
-                description = "VDM - Varsha Download Manager browser bridge",
+                description = "Saathi browser bridge",
                 path = NativeHostExe,
                 type = "stdio",
                 allowed_origins = new[] { $"chrome-extension://{ExtensionInfo.Id}/" }

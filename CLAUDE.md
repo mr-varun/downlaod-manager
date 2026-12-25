@@ -2,7 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-VDM (Varsha Download Manager) is an IDM-style download manager for Windows: a C# / .NET 8 WPF app plus a Manifest V3 extension for Chrome, Edge and Brave.
+**Saathi** (called VDM, Varsha Download Manager, up to 1.2.0) is an IDM-style download manager for Windows that is growing into a personal hub: a C# / .NET 8 WPF app plus a Manifest V3 extension for Chrome, Edge and Brave.
+
+People see "Saathi" (`AppInfo.Name`). Everything that installed copies look up keeps the name VDM: exe names, `%LOCALAPPDATA%\VDM`, the autostart entry (`AppInfo.InternalName`), the pipe, `com.varun.vdm`, and `Vdm.*` in the code. "VDM" below means the same program.
 
 ## Folders
 
@@ -33,6 +35,10 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 ```
 
 `build.ps1` runs the tests first (it sets roll-forward itself) and stops before touching `publish\VDM` if they fail. Keep an `Assert-LastExit` after every `dotnet` call in it: PowerShell does not stop on a failed program by itself.
+
+## Tools (Dev Pad, mouse + keyboard, voice)
+
+`ToolCatalog` in `Vdm.Core/Tools.cs` lists them; `Ready: false` shows a tool as "coming soon" and keeps it off whatever the settings file says (`AppSettings.IsToolOn`). The sidebar lists them under the downloads, and `ToolPage` takes the place of the download list. Every tool is off by default. The phone side is a web page served by the app (no APK), over the PC's own Wi-Fi. The user's own apps, links and keys stay in the data folder, never in this public repository.
 
 ## Architecture
 
@@ -80,6 +86,7 @@ VDM.exe: AppHost.HandleRequestAsync -> DownloadManager -> DownloadEngine
 | Default file types to catch | `AppSettings.CaptureExtensions`, `VDM_DEFAULTS` in `extension/common.js` (the app's list replaces it after the first successful message) |
 | New extension message field | `IpcRequest` too: the native host re-serializes messages, so unknown fields are dropped |
 | Known video sites | `KnownVideoHosts` in `VideoSites.cs`, `VDM_VIDEO_HOSTS` in `extension/common.js` |
+| New tool | `ToolCatalog`, `Ui.ToolGlyph`, `Ui.ToolBrush`, README |
 | New setting | `AppSettings`, and `SettingsWindow.Save()`, which builds a new `AppSettings`: a property missing there goes back to its default on every save |
 
 ### Running a dev build

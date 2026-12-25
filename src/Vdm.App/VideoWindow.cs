@@ -165,7 +165,7 @@ internal sealed class VideoWindow : Window
                 var hls = await Task.Run(() => _host.Manager.Engine.InspectHlsAsync(_url, _referrer, _userAgent, _cookies, cts.Token));
                 if (cts.IsCancellationRequested) return;
                 if (hls.IsProtected) { Say("This video is copy-protected (DRM), so it can't be downloaded.", Ui.Danger); return; }
-                if (hls.IsLive) { Say("This is a live stream. VDM downloads only videos that have an end.", Ui.Danger); return; }
+                if (hls.IsLive) { Say("This is a live stream. Saathi downloads only videos that have an end.", Ui.Danger); return; }
                 if (hls.NeedsJoiner)
                 {
                     _kind = MediaKinds.Site; // picture and sound are separate: yt-dlp and ffmpeg join them
@@ -185,7 +185,7 @@ internal sealed class VideoWindow : Window
                 if (!tools.Ready)
                 {
                     Say(tools.StatusText + ". This video needs them: yt-dlp reads the page, ffmpeg joins picture and sound, and Deno is needed for YouTube. " +
-                        "VDM gets them from their official GitHub pages (about 155 MB, once).");
+                        "Saathi gets them from their official GitHub pages (about 155 MB, once).");
                     ShowToolsButton("Get the video tools");
                     return;
                 }

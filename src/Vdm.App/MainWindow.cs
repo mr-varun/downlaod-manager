@@ -16,7 +16,7 @@ using Vdm.Core;
 
 namespace Vdm.App;
 
-/// <summary>The main window: toolbar, category list on the left, download list, status bar.</summary>
+/// <summary>The main window: downloads and tools on the left; the download list or one tool's page on the right.</summary>
 internal sealed class MainWindow : Window
 {
     private readonly AppHost _host;
@@ -33,6 +33,9 @@ internal sealed class MainWindow : Window
     private readonly TextBox _search = new() { BorderThickness = new Thickness(0), Background = Brushes.Transparent, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(0, 4, 0, 4) };
     private readonly FrameworkElement _empty;
     private string _searchText = "";
+    private readonly ContentControl _toolHost = new() { Visibility = Visibility.Collapsed, Focusable = false };
+    private readonly Dictionary<ListBoxItem, ToolInfo> _tools = new();
+    private readonly DockPanel _downloads;
     private readonly List<(ListBoxItem Item, TextBlock Count, Func<DownloadItem, bool> Match, string Name)> _filterDefs = new();
     private Func<DownloadItem, bool> _filter = _ => true;
     private HwndSource? _hwndSource;
@@ -45,7 +48,7 @@ internal sealed class MainWindow : Window
         Ui.ApplyWindowDefaults(this);
         Title = AppInfo.FullName;
         Width = 1180;
-        Height = 700;
+        Height = 760;
         MinWidth = 900;
         MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -65,7 +68,7 @@ internal sealed class MainWindow : Window
         _filters = BuildFilters();
         root.Children.Add(BuildSidebar(_filters));
 
-        var main = new DockPanel { Background = Brushes.White };
+        var main = _downloads = new DockPanel { Background = Brushes.White };
         Grid.SetColumn(main, 1);
         var header = BuildHeader();
         DockPanel.SetDock(header, Dock.Top);
@@ -100,6 +103,8 @@ internal sealed class MainWindow : Window
         listArea.Children.Add(_empty);
         main.Children.Add(listArea);
         root.Children.Add(main);
+        Grid.SetColumn(_toolHost, 1);
+        root.Children.Add(_toolHost);
         Content = root;
 
         Manager.ItemAdded += item => Dispatcher.BeginInvoke(() => AddRow(item));
@@ -124,7 +129,7 @@ internal sealed class MainWindow : Window
         logo.Children.Add(new Image { Source = Ui.AppIcon, Width = 32, Height = 32, Margin = new Thickness(0, 0, 10, 0) });
         var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         names.Children.Add(new TextBlock { Text = AppInfo.Name, FontSize = 18, FontWeight = FontWeights.Bold, Foreground = Brushes.White });
-        names.Children.Add(new TextBlock { Text = "Varsha Download Manager", FontSize = 11, Foreground = Ui.SideMuted });
+        names.Children.Add(new TextBlock { Text = "Personal hub", FontSize = 11, Foreground = Ui.SideMuted });
         logo.Children.Add(names);
         DockPanel.SetDock(logo, Dock.Top);
         dock.Children.Add(logo);
@@ -290,6 +295,33 @@ internal sealed class MainWindow : Window
             list.Items.Add(item);
             _filterDefs.Add((item, count, match, name));
         }
+        void Heading(string text, double top)
+        {
+            var h = new ListBoxItem
+            {
+                Content = new TextBlock { Text = text, FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = Ui.SideMuted },
+                IsEnabled = false, Focusable = false, IsHitTestVisible = false, Margin = new Thickness(10, top, 10, 0),
+            };
+            AutomationProperties.SetName(h, text);
+            list.Items.Add(h);
+        }
+        void AddTool(ToolInfo tool)
+        {
+            var row = new DockPanel();
+            row.Children.Add(new TextBlock { Text = Ui.ToolGlyph(tool.Id), FontFamily = Ui.IconFont, FontSize = 14, Foreground = Ui.SideText, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center });
+            if (!tool.Ready)
+            {
+                var soon = new TextBlock { Text = "Soon", Foreground = Ui.SideMuted, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
+                DockPanel.SetDock(soon, Dock.Right);
+                row.Children.Add(soon);
+            }
+            row.Children.Add(new TextBlock { Text = tool.Name, Foreground = Ui.SideText, VerticalAlignment = VerticalAlignment.Center });
+            var item = new ListBoxItem { Content = row };
+            AutomationProperties.SetName(item, tool.Name);
+            list.Items.Add(item);
+            _tools[item] = tool;
+        }
+        Heading("Downloads", 0);
         Add(Ui.GlyphAll, "All downloads", _ => true, Ui.SideText);
         foreach (var c in Categories.All)
         {
@@ -298,9 +330,21 @@ internal sealed class MainWindow : Window
         }
         Add(Ui.GlyphUnfinished, "Unfinished", d => d.Status != DownloadStatus.Completed, Ui.SideText);
         Add(Ui.GlyphFinished, "Finished", d => d.Status == DownloadStatus.Completed, Ui.SideText);
-        list.SelectedIndex = 0;
+        Heading("Tools", 8);
+        foreach (var t in ToolCatalog.All) AddTool(t);
+        list.SelectedItem = _filterDefs[0].Item;
         list.SelectionChanged += (_, _) =>
         {
+            if (list.SelectedItem is ListBoxItem picked && _tools.TryGetValue(picked, out var tool))
+            {
+                _toolHost.Content = new ToolPage(tool);
+                _toolHost.Visibility = Visibility.Visible;
+                _downloads.Visibility = Visibility.Collapsed;
+                return;
+            }
+            _toolHost.Visibility = Visibility.Collapsed;
+            _toolHost.Content = null;
+            _downloads.Visibility = Visibility.Visible;
             var def = _filterDefs.FirstOrDefault(f => f.Item == list.SelectedItem);
             _filter = def.Match ?? (_ => true);
             _title.Text = def.Name ?? "All downloads";

@@ -6,10 +6,10 @@ importScripts("common.js");
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: "vdm-link", title: "Download with VDM", contexts: ["link"] });
-    chrome.contextMenus.create({ id: "vdm-media", title: "Download this with VDM", contexts: ["video", "audio", "image"] });
-    chrome.contextMenus.create({ id: "vdm-all", title: "Download all file links on this page with VDM", contexts: ["page"] });
-    chrome.contextMenus.create({ id: "vdm-video", title: "Download the video on this page with VDM", contexts: ["page", "video", "frame"] });
+    chrome.contextMenus.create({ id: "vdm-link", title: "Download with Saathi", contexts: ["link"] });
+    chrome.contextMenus.create({ id: "vdm-media", title: "Download this with Saathi", contexts: ["video", "audio", "image"] });
+    chrome.contextMenus.create({ id: "vdm-all", title: "Download all file links on this page with Saathi", contexts: ["page"] });
+    chrome.contextMenus.create({ id: "vdm-video", title: "Download the video on this page with Saathi", contexts: ["page", "video", "frame"] });
   });
   vdmSend({ action: "ping" }).then(syncFromApp);
 });
@@ -29,12 +29,12 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === "vdm-link" || info.menuItemId === "vdm-media") {
     const url = info.menuItemId === "vdm-link" ? info.linkUrl : info.srcUrl;
     if (!/^https?:/i.test(url || "")) {
-      notify("VDM can't download this link", "Only http and https links can be sent to VDM.");
+      notify("Saathi can't download this link", "Only http and https links can be sent to Saathi.");
       return;
     }
     const cookies = await vdmCookiesFor([url]);
     const resp = await vdmSend({ action: "add", url, referrer, userAgent: navigator.userAgent, source: "menu", cookies });
-    if (!resp.ok) notify("VDM didn't take the link", explain(resp));
+    if (!resp.ok) notify("Saathi didn't take the link", explain(resp));
     else syncFromApp(resp);
   } else if (info.menuItemId === "vdm-all" && tab && tab.id !== undefined) {
     await sendAllLinks(tab, referrer);
@@ -51,17 +51,17 @@ async function sendAllLinks(tab, referrer) {
     });
     links = (results && results[0] && results[0].result) || [];
   } catch (e) {
-    notify("VDM couldn't read this page", "The browser doesn't allow reading links on this page.");
+    notify("Saathi couldn't read this page", "The browser doesn't allow reading links on this page.");
     return;
   }
   const wanted = [...new Set(links.filter((u) => /^https?:/i.test(u) && settings.extensions.includes(vdmExtensionOf(u))))];
   if (wanted.length === 0) {
-    notify("No file links found", "This page has no links to the file types VDM catches.");
+    notify("No file links found", "This page has no links to the file types Saathi catches.");
     return;
   }
   const cookies = await vdmCookiesFor(wanted);
   const resp = await vdmSend({ action: "addMany", urls: wanted, referrer, userAgent: navigator.userAgent, source: "menu", cookies });
-  if (!resp.ok) notify("VDM didn't take the links", explain(resp));
+  if (!resp.ok) notify("Saathi didn't take the links", explain(resp));
 }
 
 // ------------------------------------------------------------ catching downloads
@@ -178,7 +178,7 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
 
 async function downloadVideoOnPage(tab, where) {
   const resp = await sendVideo(tab, vdmPickVideo(where, await tabMedia(tab.id)), where.frameUrl);
-  if (!resp.ok) notify("VDM didn't take the video", explain(resp));
+  if (!resp.ok) notify("Saathi didn't take the video", explain(resp));
   return resp;
 }
 
@@ -222,7 +222,7 @@ function syncFromApp(resp) {
 }
 
 function explain(resp) {
-  if (resp.notInstalled) return "VDM isn't set up on this computer yet. Run VDM.exe once, then try again.";
+  if (resp.notInstalled) return "Saathi isn't set up on this computer yet. Run VDM.exe once, then try again.";
   return resp.error || "Unknown problem";
 }
 

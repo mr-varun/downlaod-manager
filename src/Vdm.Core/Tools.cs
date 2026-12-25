@@ -1,0 +1,38 @@
+namespace Vdm.Core;
+
+/// <summary>One of Saathi's extra tools, next to the downloads.</summary>
+/// <param name="Id">Saved in the settings: never change it.</param>
+/// <param name="Ready">False while the tool isn't built yet: it's shown as "coming soon" and can't be turned on.</param>
+public sealed record ToolInfo(string Id, string Name, string Summary, IReadOnlyList<string> Features, bool Ready);
+
+/// <summary>The list of tools. Every tool is off until the user turns it on.</summary>
+public static class ToolCatalog
+{
+    public const string DevPad = "devpad";
+    public const string MouseKeyboard = "input";
+    public const string Voice = "voice";
+
+    public static IReadOnlyList<ToolInfo> All { get; } = new ToolInfo[]
+    {
+        new(DevPad, "Dev Pad", "App icons on your iPhone. Tap one and the app opens on this PC.", new[]
+        {
+            "Your own pages of apps, folders, websites and shortcuts",
+            "An app that is already open comes to the front",
+            "Works over this PC's own Wi-Fi, without a router or internet",
+            "Opens only what you added here",
+        }, Ready: false),
+        new(MouseKeyboard, "Mouse + keyboard", "Your iPhone as a touchpad and keyboard for this PC.", new[]
+        {
+            "Tap, right-click, drag and two-finger scroll",
+            "Full keyboard with Ctrl, Alt, Win and F-keys",
+            "Media and volume keys",
+            "A box to type or dictate long text",
+        }, Ready: false),
+        new(Voice, "Voice assistant", "Say what you want and Saathi does it.", new[]
+        {
+            "Open apps, pause downloads, change the volume, lock the PC",
+            "Works offline on this PC",
+            "Answers by voice",
+        }, Ready: false),
+    };
+}

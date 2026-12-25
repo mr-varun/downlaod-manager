@@ -42,7 +42,7 @@ internal static class Program
         if (resp != null) return resp;
 
         if (request.Action == "ping")
-            return new IpcResponse { Ok = false, Error = "VDM is not running" };
+            return new IpcResponse { Ok = false, Error = "Saathi is not running" };
 
         // App isn't running: start it, then retry for a few seconds while it opens.
         if (!StartApp(out var error)) return new IpcResponse { Ok = false, Error = error };
@@ -52,7 +52,7 @@ internal static class Program
             if (resp != null) return resp;
             await Task.Delay(250);
         }
-        return new IpcResponse { Ok = false, Error = "VDM did not start in time" };
+        return new IpcResponse { Ok = false, Error = "Saathi did not start in time" };
     }
 
     private static bool StartApp(out string? error)

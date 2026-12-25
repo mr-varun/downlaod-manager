@@ -45,13 +45,13 @@
   async function send(e) {
     stop(e);
     if (!e.isTrusted || !current) return; // only a real click by the user, never the page's own script
-    label.data = "Sending to VDM…";
+    label.data = "Sending to Saathi…";
     let ok = false;
     try {
       const resp = await chrome.runtime.sendMessage({ type: "vdmVideo", src: current.currentSrc || current.src || "" });
       ok = !!(resp && resp.ok);
     } catch (_) { /* the extension was reloaded: this page needs a refresh */ }
-    label.data = ok ? "Opened in VDM" : "VDM didn't answer";
+    label.data = ok ? "Opened in Saathi" : "Saathi didn't answer";
     setTimeout(() => { label.data = "⬇ Download this video"; }, 2500);
   }
 

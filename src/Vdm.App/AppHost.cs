@@ -63,7 +63,7 @@ internal sealed class AppHost
 
         CreateTray();
         if (Manager.DamagedListBackup is { } damaged)
-            _tray!.ShowBalloonTip(8000, "Download list was damaged", "VDM started with an empty list. The old one was kept as " + Path.GetFileName(damaged) + " in " + WindowsIntegration.DataDir, Forms.ToolTipIcon.Warning);
+            _tray!.ShowBalloonTip(8000, "Download list was damaged", "Saathi started with an empty list. The old one was kept as " + Path.GetFileName(damaged) + " in " + WindowsIntegration.DataDir, Forms.ToolTipIcon.Warning);
         WindowsIntegration.RegisterBrowserHost(out _);
         try { WindowsIntegration.SetStartWithWindows(Settings.StartWithWindows); } catch (Exception ex) { WindowsIntegration.Log(ex, "Startup setting"); }
 
@@ -160,7 +160,7 @@ internal sealed class AppHost
         if (!_trayHintShown && _tray != null)
         {
             _trayHintShown = true;
-            _tray.ShowBalloonTip(3000, AppInfo.Name, "VDM keeps running in the tray. Right-click the icon to exit.", Forms.ToolTipIcon.Info);
+            _tray.ShowBalloonTip(3000, AppInfo.Name, "Saathi keeps running in the tray. Right-click the icon to exit.", Forms.ToolTipIcon.Info);
         }
         return true;
     }
@@ -171,7 +171,7 @@ internal sealed class AppHost
     public bool ConfirmExit()
     {
         if (Manager.RunningCount == 0) return true;
-        var r = MessageBox.Show("Downloads are still running. They'll pause now and can resume next time.\n\nExit VDM?",
+        var r = MessageBox.Show("Downloads are still running. They'll pause now and can resume next time.\n\nExit Saathi?",
             AppInfo.Name, MessageBoxButton.YesNo, MessageBoxImage.Question);
         return r == MessageBoxResult.Yes;
     }
@@ -214,7 +214,7 @@ internal sealed class AppHost
     private void CreateTray()
     {
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Open VDM", null, (_, _) => ShowMainWindow());
+        menu.Items.Add("Open Saathi", null, (_, _) => ShowMainWindow());
         menu.Items.Add("Add download…", null, (_, _) => ShowAddDialog(ClipboardUrl(), null, null, null));
         menu.Items.Add(new Forms.ToolStripSeparator());
         _trayPause = new Forms.ToolStripMenuItem("Pause all", null, (_, _) => Manager.PauseAll());
@@ -320,12 +320,12 @@ internal sealed class AppHost
             bool wantsHtml = (req.FileName ?? "").EndsWith(".htm", StringComparison.OrdinalIgnoreCase) ||
                              (req.FileName ?? "").EndsWith(".html", StringComparison.OrdinalIgnoreCase);
             if (!wantsHtml && probe.ContentType != null && probe.ContentType.StartsWith("text/html", StringComparison.OrdinalIgnoreCase))
-                return "This site sent VDM a web page instead of the file (it probably needs your browser sign-in)";
+                return "This site sent Saathi a web page instead of the file (it probably needs your browser sign-in)";
             return null;
         }
         catch (FatalDownloadException ex)
         {
-            return ex.Message + (req.Cookies is { Count: > 0 } ? " for VDM, even with your browser sign-in" : " for VDM (the site probably needs your browser sign-in)");
+            return ex.Message + (req.Cookies is { Count: > 0 } ? " for Saathi, even with your browser sign-in" : " for Saathi (the site probably needs your browser sign-in)");
         }
         catch (Exception)
         {

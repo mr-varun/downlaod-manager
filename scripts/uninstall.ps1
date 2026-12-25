@@ -1,6 +1,6 @@
 <#
-  Removes VDM for the current user. Your downloaded files are never touched.
-  Add -RemoveData to also delete VDM's settings and download list.
+  Removes Saathi (was VDM) for the current user. Your downloaded files are never touched.
+  Add -RemoveData to also delete its settings and download list.
 #>
 param([switch]$RemoveData)
 $ErrorActionPreference = 'Continue'
@@ -19,10 +19,12 @@ foreach ($key in @(
     Remove-Item -Path (Join-Path $key $hostName) -Recurse -Force -ErrorAction SilentlyContinue
 }
 Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'VDM' -ErrorAction SilentlyContinue
-Remove-Item (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\VDM.lnk') -Force -ErrorAction SilentlyContinue
-Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'VDM.lnk') -Force -ErrorAction SilentlyContinue
+foreach ($name in 'Saathi.lnk', 'VDM.lnk') { # VDM.lnk: from before the program was renamed
+    Remove-Item (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\$name") -Force -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) $name) -Force -ErrorAction SilentlyContinue
+}
 Remove-Item (Join-Path $dataDir "$hostName.json") -Force -ErrorAction SilentlyContinue
 if ($RemoveData) { Remove-Item $dataDir -Recurse -Force -ErrorAction SilentlyContinue }
 Set-Location $env:TEMP
 Remove-Item $installDir -Recurse -Force -ErrorAction SilentlyContinue
-Write-Host "VDM was removed. Remove the extension from chrome://extensions or edge://extensions as well."
+Write-Host "Saathi was removed. Remove the extension from chrome://extensions or edge://extensions as well."

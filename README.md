@@ -1,25 +1,38 @@
-# VDM - Varsha Download Manager
+# Saathi - Personal Hub
 
 Your own download manager for Windows, written in C# (.NET 8, WPF), with a browser extension for
-Chrome, Edge and Brave that hands downloads over to it, the way IDM does.
+Chrome, Edge and Brave that hands downloads over to it, the way IDM does. More tools are being added to it.
+
+Up to version 1.2.0 it was called VDM (Varsha Download Manager). The program files and folders keep that name
+(`VDM.exe`, `%LOCALAPPDATA%\VDM`), so an update finds your downloads and settings.
 
 **Download:** get `VDM-windows-x64.zip` from the Releases page of this repository, then follow
 [Install](#install-windows-10-or-11). Windows 10 or 11, 64-bit; nothing else to install.
 
+## Tools
+
+Shown in the app as "coming soon". Each one will be off until you turn it on in **Settings > Tools**.
+
+| Tool | What it will do |
+|---|---|
+| Dev Pad | App icons on your iPhone: tap one and the app opens on the PC, over the PC's own Wi-Fi |
+| Mouse + keyboard | Your iPhone as a touchpad and keyboard for the PC |
+| Voice assistant | Spoken commands such as "open the browser" or "pause downloads", offline |
+
 ## What it does
 
 - **Fast split downloads:** each file is split into up to 32 parts (16 by default) that download at the
-  same time using HTTP Range requests. When a part finishes early, VDM splits the biggest part that's
+  same time using HTTP Range requests. When a part finishes early, Saathi splits the biggest part that's
   left and puts the free connection on it, so all connections stay busy until the end.
 - **Falls back cleanly:** servers that don't allow ranges, or don't send a size, download as one stream.
-- **Pause, resume, restart-proof:** pause any download and resume it later, even after closing VDM or
+- **Pause, resume, restart-proof:** pause any download and resume it later, even after closing Saathi or
   restarting the PC. Progress is saved to disk every couple of seconds.
-  If the file changed on the server in the meantime, VDM starts it again instead of mixing old and new parts.
+  If the file changed on the server in the meantime, Saathi starts it again instead of mixing old and new parts.
 - **Sign-in downloads:** the extension passes the browser's cookies for the link, so files behind a
-  sign-in download in VDM too. Cookies are only kept in memory and only sent to their own site.
+  sign-in download in Saathi too. Cookies are only kept in memory and only sent to their own site.
 - **Videos from web pages:** point at a video and click **Download this video**, or pick one from the
   extension's popup. Choose the quality (up to 4K where the site has it) or sound only (MP3, M4A).
-  - Streams (HLS, `.m3u8`): VDM downloads the pieces in parallel, unlocks standard AES-128 ones and joins them.
+  - Streams (HLS, `.m3u8`): Saathi downloads the pieces in parallel, unlocks standard AES-128 ones and joins them.
   - YouTube and over a thousand other sites: through [yt-dlp](https://github.com/yt-dlp/yt-dlp).
   - Not possible: copy-protected (DRM) videos such as Netflix, and live streams while they run.
 - **Fast start:** the first request already downloads the first part; no extra "just asking" request.
@@ -27,7 +40,7 @@ Chrome, Edge and Brave that hands downloads over to it, the way IDM does.
   Errors that won't go away (404, 403) stop straight away with a clear message.
 - **Queue:** choose how many downloads run at once (3 by default); the rest wait their turn.
 - **Speed limit:** one global limit across all downloads, or unlimited.
-- **Modern window:** dark sidebar with categories and counts, search box, live speed, coloured file-type
+- **Modern window:** dark sidebar with categories, counts and tools, search box, live speed, coloured file-type
   tiles, slim progress bars. Filter by category (Compressed, Documents, Music, Programs, Video, Images,
   Other), Unfinished or Finished.
 - **Details window:** live view of one download with a bar that shows each part filling in.
@@ -39,7 +52,7 @@ Chrome, Edge and Brave that hands downloads over to it, the way IDM does.
 
 ### Windows integration
 
-- Tray icon with menu (open, add, pause all, resume all, settings, exit); closing the window keeps VDM in the tray.
+- Tray icon with menu (open, add, pause all, resume all, settings, exit); closing the window keeps Saathi in the tray.
 - Notifications when a download finishes or fails (click to show the file in Explorer).
 - Download progress on the taskbar button.
 - Watches the clipboard: copy a link to a file type you catch and the add window opens.
@@ -52,24 +65,24 @@ Chrome, Edge and Brave that hands downloads over to it, the way IDM does.
 ### Browser extension (Chrome, Edge, Brave)
 
 - Catches downloads of the file types you choose (zip, exe, mp4, pdf and more), and any other file over
-  5 MB (you can change this), and hands them to VDM,
+  5 MB (you can change this), and hands them to Saathi,
   with the real file name, size and page address. The browser's own download is cancelled.
-- Before taking a download, VDM checks it can reach the file. If it can't, the download stays in the
+- Before taking a download, Saathi checks it can reach the file. If it can't, the download stays in the
   browser, so nothing is lost.
 - Shows **Download this video** on videos under the mouse (can be turned off in the popup), counts the
   videos of a page on its icon, and lists them in the popup.
-- Right-click a link, video, audio or image: **Download with VDM**.
-- Right-click a page: **Download all file links on this page with VDM**.
+- Right-click a link, video, audio or image: **Download with Saathi**.
+- Right-click a page: **Download all file links on this page with Saathi**.
 - Toolbar popup: turn catching on or off, let the next download stay in the browser, paste a link,
-  open VDM. The list of file types is taken from VDM's settings automatically.
-- If VDM is closed, it starts by itself when the extension sends it something.
+  open Saathi. The list of file types is taken from Saathi's settings automatically.
+- If Saathi is closed, it starts by itself when the extension sends it something.
 
 ## Install (Windows 10 or 11)
 
 1. Unzip **VDM-windows-x64.zip** anywhere.
-2. Double-click **install.cmd** (no admin needed). It copies VDM to
+2. Double-click **install.cmd** (no admin needed). It copies Saathi to
    %LOCALAPPDATA%\Programs\VDM, registers the browser bridge for Chrome, Edge and Brave, adds Start menu
-   and desktop shortcuts, and opens VDM. Add `-StartWithWindows` to start with Windows.
+   and desktop shortcuts, and opens Saathi. Add `-StartWithWindows` to start with Windows.
 3. Add the extension: open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**,
    click **Load unpacked** and pick %LOCALAPPDATA%\Programs\VDM\extension (the installer opens that folder).
    The extension ID should be `apaoodacfddfjcaabmgkmnfhfmekgikb`.
@@ -83,7 +96,7 @@ To remove it, run `uninstall.ps1` in %LOCALAPPDATA%\Programs\VDM (your downloade
 ## Video tools
 
 YouTube and other video sites need three free programs: yt-dlp (reads the page), ffmpeg (joins picture and
-sound) and Deno (runs YouTube's player code). They are not part of VDM: the first time you need them, VDM
+sound) and Deno (runs YouTube's player code). They are not part of Saathi: the first time you need them, Saathi
 offers to download them from their official GitHub releases (about 155 MB), checks each against its
 published SHA-256 checksum, and keeps them in %LOCALAPPDATA%\VDM\tools. When a site stops working, use
 **Settings > Videos > Get or update the video tools**.
@@ -96,7 +109,7 @@ downloading unless the site offers it or you have permission.
 
 - Settings: %LOCALAPPDATA%\VDM\settings.json
 - Download list and resume data: %LOCALAPPDATA%\VDM\downloads.json
-- If the download list is ever damaged, VDM keeps it as downloads.json.damaged-<time> and starts a new one
+- If the download list is ever damaged, Saathi keeps it as downloads.json.damaged-<time> and starts a new one
 - Partly downloaded files sit next to the final file as `name.<id>.vdmpart` until they finish
   (videos from sites: in a hidden folder `.vdm-<id>`).
 - Problems are logged to %LOCALAPPDATA%\VDM\error.log
@@ -106,7 +119,7 @@ downloading unless the site offers it or you have permission.
 Needs the .NET 8 SDK or newer. Run these commands in the repository folder.
 
 ```
-dotnet test tests/Vdm.Core.Tests           # 79 tests, runs on Windows, Linux or macOS
+dotnet test tests/Vdm.Core.Tests           # 85 tests, runs on Windows, Linux or macOS
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1   # Windows: builds publish\VDM
 ```
 
@@ -134,7 +147,7 @@ The WPF app is written in C# only (no XAML), so it also builds on Linux or macOS
 
 The extension talks to `VDM.NativeHost.exe` through Chrome native messaging (host name `com.varun.vdm`,
 registered under HKCU for Chrome, Edge and Brave). The host passes each message over a named pipe that
-only your Windows user can open, to the running VDM app, and starts VDM if it isn't running.
+only your Windows user can open, to the running Saathi app, and starts Saathi if it isn't running.
 
 ## License
 

@@ -81,6 +81,23 @@ internal static class Ui
     public const string GlyphOrganize = "\uE8CB";
     public const string GlyphSearch = "\uE721";
 
+    public static string ToolGlyph(string id) => id switch
+    {
+        ToolCatalog.DevPad => "\uE71D",
+        ToolCatalog.MouseKeyboard => "\uE765",
+        ToolCatalog.Voice => "\uE720",
+        _ => GlyphApp,
+    };
+
+    /// <summary>Tile colour of a tool, from the same set as the file categories.</summary>
+    public static Brush ToolBrush(string id) => id switch
+    {
+        ToolCatalog.DevPad => CatPrograms,
+        ToolCatalog.MouseKeyboard => CatImages,
+        ToolCatalog.Voice => CatMusic,
+        _ => CatOther,
+    };
+
     private static Brush Frozen(Color c)
     {
         var b = new SolidColorBrush(c);

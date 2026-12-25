@@ -45,6 +45,12 @@ public sealed class AppSettings
         "bin", "torrent"
     };
 
+    /// <summary>Ids of the tools (see <see cref="ToolCatalog"/>) the user turned on. Empty: every tool is off.</summary>
+    public List<string> EnabledTools { get; set; } = new();
+
+    /// <summary>True only for a finished tool that the user turned on.</summary>
+    public bool IsToolOn(string id) => EnabledTools.Contains(id) && ToolCatalog.All.Any(t => t.Id == id && t.Ready);
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -62,6 +68,7 @@ public sealed class AppSettings
         CaptureExtensions = CaptureExtensions
             .Select(e => e.Trim().TrimStart('.').ToLowerInvariant())
             .Where(e => e.Length > 0).Distinct().ToList();
+        EnabledTools = (EnabledTools ?? new()).Where(id => ToolCatalog.All.Any(t => t.Id == id)).Distinct().ToList();
     }
 
     public static AppSettings Load(string path)

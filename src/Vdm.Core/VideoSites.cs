@@ -354,7 +354,7 @@ public sealed class VideoSites
             int code = await Runner.RunAsync(Tools.YtDlpPath, args, OnLine, OnLine, ct).ConfigureAwait(false);
             if (code != 0) { lock (errors) throw new FatalDownloadException(FriendlyError(errors)); }
             if (finalPath == null || !File.Exists(finalPath))
-                throw new FatalDownloadException("yt-dlp finished but VDM can't find the video file");
+                throw new FatalDownloadException("yt-dlp finished but Saathi can't find the video file");
         }
         finally
         {
@@ -438,7 +438,7 @@ public sealed class VideoSites
         if (lower.Contains("sign in to confirm you") || lower.Contains("not a bot"))
             return "YouTube wants a sign-in for this video. Sign in to YouTube in your browser and start it from there";
         if (lower.Contains("private video")) return "This is a private video";
-        if (lower.Contains("unsupported url")) return "VDM doesn't know how to read videos on this page";
+        if (lower.Contains("unsupported url")) return "Saathi doesn't know how to read videos on this page";
         if (lower.Contains("is not a valid url")) return "This isn't a video address";
         if (msg.Length == 0) return "yt-dlp stopped without saying why";
         return msg.Length > 160 ? msg[..160] + "…" : msg;
