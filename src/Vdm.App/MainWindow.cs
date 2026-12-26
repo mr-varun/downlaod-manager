@@ -276,6 +276,8 @@ internal sealed class MainWindow : Window
             ItemContainerStyle = SidebarItemStyle(),
         };
         ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+        ScrollViewer.SetCanContentScroll(list, false);
+        list.Resources[typeof(ScrollBar)] = Ui.SlimScrollBars("#334155", "#475569");
         void Add(string glyph, string name, Func<DownloadItem, bool> match, Brush iconBrush, bool indent = false)
         {
             var row = new Grid { Margin = new Thickness(indent ? 12 : 0, 0, 0, 0) };
@@ -337,7 +339,7 @@ internal sealed class MainWindow : Window
         {
             if (list.SelectedItem is ListBoxItem picked && _tools.TryGetValue(picked, out var tool))
             {
-                _toolHost.Content = tool.Id switch { ToolCatalog.DevPad => new DevPadPage(_host), ToolCatalog.MouseKeyboard => new MousePage(_host), _ => new ToolPage(tool) };
+                _toolHost.Content = tool.Id switch { ToolCatalog.DevPad => new DevPadPage(_host), ToolCatalog.MouseKeyboard => new MousePage(_host), ToolCatalog.Projects => new ProjectsPage(_host), _ => new ToolPage(tool) };
                 _toolHost.Visibility = Visibility.Visible;
                 _downloads.Visibility = Visibility.Collapsed;
                 return;

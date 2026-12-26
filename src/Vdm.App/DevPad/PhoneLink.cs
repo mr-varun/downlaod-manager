@@ -247,7 +247,7 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
 
     public object PadForPhone() => new
     {
-        tools = ToolCatalog.All.Where(t => IsOn(t.Id)).Select(t => t.Id),
+        tools = ToolCatalog.All.Where(t => t.OnPhone && IsOn(t.Id)).Select(t => t.Id),
         pages = !IsOn(ToolCatalog.DevPad) ? Array.Empty<object>() : Pad.Pages.Select(p => new { name = p.Name, keys = p.Keys.Select(k => new { id = k.Id, name = k.Name, icon = IconOf(k), emoji = PadLooks.Emoji(k), color = k.Color, windows = KeyLauncher.HasWindows(k), ask = k.Kind == PadKinds.Action && PcActions.Find(k.Target)?.Ask == true }) }).ToArray<object>(),
     };
 

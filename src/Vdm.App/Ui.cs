@@ -86,6 +86,7 @@ internal static class Ui
         ToolCatalog.DevPad => "\uE71D",
         ToolCatalog.MouseKeyboard => "\uE765",
         ToolCatalog.Voice => "\uE720",
+        ToolCatalog.Projects => "\uE943",
         _ => GlyphApp,
     };
 
@@ -95,6 +96,7 @@ internal static class Ui
         ToolCatalog.DevPad => CatPrograms,
         ToolCatalog.MouseKeyboard => CatImages,
         ToolCatalog.Voice => CatMusic,
+        ToolCatalog.Projects => CatCompressed,
         _ => CatOther,
     };
 
@@ -241,6 +243,7 @@ internal static class Ui
             b.Background = Accent;
             b.Foreground = Brushes.White;
             b.BorderBrush = Accent;
+            b.IsEnabledChanged += (_, _) => b.Foreground = b.IsEnabled ? Brushes.White : Muted; // white can't be read on the grey of a disabled button
         }
         return b;
     }
@@ -254,8 +257,50 @@ internal static class Ui
     public static TextBlock SectionTitle(string text) =>
         new() { Text = text, Margin = new Thickness(0, 16, 0, 2), Foreground = Accent, FontSize = 14, FontWeight = FontWeights.SemiBold };
 
+    /// <summary>
+    /// Thin rounded scroll bars without arrows. A bar with nothing to scroll is not drawn.
+    /// (Parsed from text: the parts of a Track can't be set by a code template.)
+    /// </summary>
+    public static Style SlimScrollBars(string thumb, string thumbHover) => (Style)System.Windows.Markup.XamlReader.Parse($$"""
+        <Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="ScrollBar">
+          <Style.Resources>
+            <Style x:Key="Side" TargetType="RepeatButton">
+              <Setter Property="Focusable" Value="False"/><Setter Property="IsTabStop" Value="False"/>
+              <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></Setter.Value></Setter>
+            </Style>
+            <Style x:Key="Slim" TargetType="Thumb">
+              <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb">
+                <Border Background="Transparent"><Border x:Name="b" Background="{{thumb}}" CornerRadius="3" Margin="2"/></Border>
+                <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{{thumbHover}}"/></Trigger></ControlTemplate.Triggers>
+              </ControlTemplate></Setter.Value></Setter>
+            </Style>
+          </Style.Resources>
+          <Setter Property="Width" Value="10"/><Setter Property="MinWidth" Value="10"/>
+          <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+            <Track x:Name="PART_Track" IsDirectionReversed="True">
+              <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource Side}" Command="ScrollBar.PageUpCommand"/></Track.DecreaseRepeatButton>
+              <Track.Thumb><Thumb Style="{StaticResource Slim}" MinHeight="30"/></Track.Thumb>
+              <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource Side}" Command="ScrollBar.PageDownCommand"/></Track.IncreaseRepeatButton>
+            </Track>
+          </ControlTemplate></Setter.Value></Setter>
+          <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+              <Setter Property="Width" Value="Auto"/><Setter Property="MinWidth" Value="0"/><Setter Property="Height" Value="10"/><Setter Property="MinHeight" Value="10"/>
+              <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+                <Track x:Name="PART_Track">
+                  <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource Side}" Command="ScrollBar.PageLeftCommand"/></Track.DecreaseRepeatButton>
+                  <Track.Thumb><Thumb Style="{StaticResource Slim}" MinWidth="30"/></Track.Thumb>
+                  <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource Side}" Command="ScrollBar.PageRightCommand"/></Track.IncreaseRepeatButton>
+                </Track>
+              </ControlTemplate></Setter.Value></Setter>
+            </Trigger>
+          </Style.Triggers>
+        </Style>
+        """);
+
     public static void ApplyWindowDefaults(Window w)
     {
+        w.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = SlimScrollBars("#CBD5E1", "#94A3B8");
         w.FontFamily = TextFont;
         w.FontSize = 13;
         w.Icon = AppIcon;

@@ -17,6 +17,7 @@ Every tool is off until you turn it on.
 |---|---|
 | Dev Pad | App icons on your phone: tap one and the app opens on the PC |
 | Mouse + keyboard | Your phone as a touchpad and keyboard for the PC |
+| Projects | Your git projects: what is not committed, not pushed or missing on GitHub, with history, commit and push |
 | Voice assistant | Coming soon: spoken commands such as "open the browser" or "pause downloads", offline |
 
 ### Dev Pad
@@ -71,6 +72,21 @@ nothing that you didn't add. With **Mouse + keyboard** on, the paired phone can 
 
 Some office and guest networks don't let devices see each other. Then turn on the iPhone's Personal Hotspot and connect
 the PC to it: the link stays the same.
+
+### Projects
+
+Needs [Git for Windows](https://git-scm.com/download/win). Press **Turn on** and tick the drives or folders to look in.
+
+| Part | What it does |
+|---|---|
+| Check projects | Finds new projects and takes removed ones off the list. A drive that can't be read changes nothing |
+| Refresh (F5) | Reads every project again and asks GitHub |
+| Number tiles, search | Show only the projects you want to see |
+| Click a project | Its changed files and its history, with the files of each commit |
+| Commit | You tick the files and write a message. Files that may hold passwords, keys or data start without a tick. The project's own checks (pre-commit) always run |
+| Push | Shows the commits first. Never forced: if GitHub has newer commits, nothing is sent |
+
+Except for Commit and Push it only looks. It uses the sign-in that Git already has; Saathi doesn't see or save it.
 
 ## What it does
 
@@ -165,6 +181,7 @@ downloading unless the site offers it or you have permission.
 - If the download list is ever damaged, Saathi keeps it as downloads.json.damaged-<time> and starts a new one
 - Partly downloaded files sit next to the final file as `name.<id>.vdmpart` until they finish
   (videos from sites: in a hidden folder `.vdm-<id>`).
+- Projects: the list in `projects.json`, same folder
 - Dev Pad: keys in `devpad.json`, the certificate (encrypted) and the paired phone in `phone.json`, same folder
 - Problems are logged to %LOCALAPPDATA%\VDM\error.log
 

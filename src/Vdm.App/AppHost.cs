@@ -30,6 +30,7 @@ internal sealed class AppHost
     public MainWindow Window { get; private set; } = null!;
     public PhoneLink Link { get; private set; } = null!;
     public GKeys GKeys { get; private set; } = null!;
+    public ProjectService Projects { get; } = new();
     public static AppHost Current { get; private set; } = null!;
 
     public AppHost(Application app)
@@ -168,6 +169,7 @@ internal sealed class AppHost
         else Link.Stop();
         Link.ToolsChanged();
         GKeys.Update(Settings.IsToolOn(ToolCatalog.DevPad));
+        if (!Settings.IsToolOn(ToolCatalog.Projects)) Projects.Stop();
     }
 
     public void SetTool(string id, bool on)
@@ -229,6 +231,7 @@ internal sealed class AppHost
     public void Shutdown()
     {
         _ipcCts.Cancel();
+        Projects.Stop();
         WindowsIntegration.KeepAwake(false);
         try { GKeys?.Dispose(); Link?.Dispose(); } catch (Exception ex) { WindowsIntegration.Log(ex, "Shutdown"); }
         try { Manager.Dispose(); } catch (Exception ex) { WindowsIntegration.Log(ex, "Shutdown"); }

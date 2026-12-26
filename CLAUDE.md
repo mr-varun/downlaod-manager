@@ -36,7 +36,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 
 `build.ps1` runs the tests first (it sets roll-forward itself) and stops before touching `publish\VDM` if they fail. Keep an `Assert-LastExit` after every `dotnet` call in it: PowerShell does not stop on a failed program by itself.
 
-## Tools (Dev Pad, mouse + keyboard, voice)
+## Tools (Dev Pad, mouse + keyboard, projects, voice)
 
 `ToolCatalog` in `Vdm.Core/Tools.cs` lists them; `Ready: false` shows a tool as "coming soon" and keeps it off whatever the settings file says (`AppSettings.IsToolOn`). The sidebar lists them under the downloads, and `ToolPage` takes the place of the download list. Every tool is off by default. The phone side is a web page served by the app (no APK), over any network both are on, at the fixed link `https://<pc name>.local:<port>`. The user's own apps, links and keys stay in the data folder, never in this public repository.
 
@@ -54,6 +54,18 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 - Whatever the phone holds down (buttons, Ctrl, Alt, Shift, Win) must be let go when it disconnects: `InputSender.ReleaseAll`.
 - A key name used in `input.js` must exist in `PhoneKeys` (a test compares them).
 - The link runs while any phone tool is on; `PhoneLink.IsOn` decides what the phone sees and may use.
+
+## Projects tool
+
+`ProjectsPage` + `ProjectDetails` (App/Projects) show what `Vdm.Core/Projects` reads; `ProjectService` runs one check at a time and lives as long as the app. The list is `projects.json` in the data folder (a list of the user's own projects: never in this repository).
+
+- Reading must never change a project: `Git.RunAsync` sets `GIT_OPTIONAL_LOCKS=0`, turns off gc, fsmonitor and `origin/HEAD` notes; the test `LookingWritesNothingInTheProject` guards it. A look never opens a sign-in window; only a push may.
+- Everything that changes something is in `ProjectActions` (commit, push), and only a button calls it. Never add `--force` or `--no-verify`. The push names its branch itself, so the user's `push.default` can't send more.
+- "Not found on GitHub" wins over "pushed": old remote refs still look pushed after the repository was deleted. Without internet the last answer stays (`Offline`).
+- Unpushed commits of other branches are only a grey note (`OtherBranch`), not work to do.
+- `ProjectList.Apply` drops a project only when its place could be read: an unplugged drive must not empty the list.
+- Labels in list rows must be able to shrink (`Pill`): one that can't makes all rows wider than the list.
+- The tests need `git` on PATH and work on real projects in the temp folder.
 
 ## Architecture
 
@@ -101,7 +113,7 @@ VDM.exe: AppHost.HandleRequestAsync -> DownloadManager -> DownloadEngine
 | Default file types to catch | `AppSettings.CaptureExtensions`, `VDM_DEFAULTS` in `extension/common.js` (the app's list replaces it after the first successful message) |
 | New extension message field | `IpcRequest` too: the native host re-serializes messages, so unknown fields are dropped |
 | Known video sites | `KnownVideoHosts` in `VideoSites.cs`, `VDM_VIDEO_HOSTS` in `extension/common.js` |
-| New tool | `ToolCatalog`, `Ui.ToolGlyph`, `Ui.ToolBrush`, README |
+| New tool | `ToolCatalog` (`OnPhone` only when `web/` has a part for it), `Ui.ToolGlyph`, `Ui.ToolBrush`, `MainWindow` (its page), README |
 | New setting | `AppSettings`, and `SettingsWindow.Save()`, which builds a new `AppSettings`: a property missing there goes back to its default on every save |
 
 ### Running a dev build
