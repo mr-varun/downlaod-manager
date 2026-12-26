@@ -2,6 +2,12 @@
 "use strict";
 const link = document.body.dataset.link;
 document.getElementById("link").textContent = link.replace(/\/$/, "");
+// Firefox, Chrome and others on the iPhone only save the certificate as a file.
+if (/iPhone|iPad/.test(navigator.userAgent) && /FxiOS|CriOS|EdgiOS|OPiOS|OPT\/|DuckDuckGo|Brave/.test(navigator.userAgent)) {
+  document.getElementById("safari").hidden = false;
+  document.getElementById("toSafari").href = "x-safari-" + location.href;
+  document.getElementById("here").textContent = location.origin;
+}
 let busy = false, tries = 0;
 
 async function look() {

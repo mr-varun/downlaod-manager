@@ -79,4 +79,5 @@ body.off #mouse { opacity:.35; pointer-events:none; }
 #start li { counter-increment:n; position:relative; padding:14px 14px 14px 52px; margin-bottom:10px; background:var(--tile); border-radius:14px; }
 #start li::before { content:counter(n); position:absolute; left:14px; top:13px; width:26px; height:26px; border-radius:50%; background:var(--accent); color:#fff; font-weight:700; font-size:14px; line-height:26px; text-align:center; }
 #start .big { display:block; background:var(--accent); color:#fff; font-weight:600; text-decoration:none; text-align:center; border-radius:12px; padding:13px; margin-bottom:8px; }
-#link { -webkit-user-select:text; user-select:text; overflow-wrap:anywhere; } #start .small { font-size:13.5px; }
+#safari { background:#422006; border:1px solid #b45309; border-radius:14px; padding:14px; margin-bottom:18px; } #start #safari .big { margin:12px 0 10px; }
+#link, #here { -webkit-user-select:text; user-select:text; overflow-wrap:anywhere; } #start .small { font-size:13.5px; }
