@@ -18,7 +18,7 @@ public static class ToolCatalog
         {
             "Your own pages of apps, folders, websites and shortcuts",
             "An app that is already open comes to the front",
-            "Works over this PC's own Wi-Fi, without a router or internet",
+            "One fixed link, on any Wi-Fi that this PC and the iPhone share",
             "Opens only what you added here",
         }, Ready: true),
         new(MouseKeyboard, "Mouse + keyboard", "Your iPhone as a touchpad and keyboard for this PC.", new[]

@@ -3,6 +3,8 @@ using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -16,8 +18,8 @@ namespace Vdm.App;
 internal enum LinkState { Off, NeedsPermission, Starting, Waiting, Connected, Problem }
 
 /// <summary>
-/// The connection to the phone: the PC's own Wi-Fi, the small web server on it, and the pairing. Runs while a tool
-/// that needs the phone is on, and starts again by itself after sleep or a Wi-Fi problem.
+/// The connection to the phone over the Wi-Fi both are on: the small web server and the pairing. Runs while a tool
+/// that needs the phone is on, and goes on by itself when the PC changes to another network.
 /// </summary>
 internal sealed class PhoneLink : IPhoneHost, IDisposable
 {
@@ -31,7 +33,7 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
     private readonly InputSender _input = new();
     private CancellationTokenSource? _run;
     private CancellationTokenSource? _wake;
-    private PhoneServer? _server;
+    private volatile PhoneServer? _server;
 
     /// <summary>Tells whether a tool is on. The phone sees and can use only those.</summary>
     public Func<string, bool> IsOn { get; set; } = _ => false;
@@ -40,10 +42,10 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
     public LinkState State { get; private set; } = LinkState.Off;
     public string Message { get; private set; } = "";
     public string? PhoneName => _saved.PhoneName;
-    public string Ssid => _saved.Ssid;
-    public string Password { get; }
-    /// <summary>The address of the phone page, or null while the link isn't running.</summary>
-    public string? Url { get { lock (_gate) return _server == null ? null : $"http://{_server.Address}/"; } }
+    /// <summary>The fixed address of the phone page, the same on every network. Null while the link isn't running.</summary>
+    public string? Link => _server?.Link;
+    /// <summary>Where a new phone starts, on the network of this moment. Null when there is no network.</summary>
+    public string? StartUrl => _server is { } s && NetworkAddress() is { } ip ? $"http://{ip}:{s.Port}/" : null;
 
     /// <summary>Raised on any thread when the state, the phone or the message changed.</summary>
     public event Action? Changed;
@@ -51,7 +53,7 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
     public PhoneLink()
     {
         Pad = new PadLayout(Path.Combine(WindowsIntegration.DataDir, "devpad.json"));
-        (_saved, Password) = LoadSaved();
+        _saved = LoadSaved();
         Pairing = new PhonePairing(_saved.KeyHash);
         Pairing.Changed += (hash, name) =>
         {
@@ -125,7 +127,7 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
             using var wake = CancellationTokenSource.CreateLinkedTokenSource(ct);
             lock (_gate) _wake = wake;
             var began = DateTime.UtcNow;
-            string problem;
+            string problem = "";
             LinkState state = LinkState.Problem;
             try
             {
@@ -135,9 +137,10 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
                     state = LinkState.NeedsPermission;
                     problem = "Windows Firewall must let your phone reach Saathi. This is asked once.";
                 }
-                else problem = await RunOnceAsync(wake.Token).ConfigureAwait(false);
+                else await RunOnceAsync(wake.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { failed = 0; continue; } // turned off, or "try again now"
+            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressAlreadyInUse) { problem = $"Another program uses port {Port}."; }
             catch (Exception ex)
             {
                 WindowsIntegration.Log(ex, "Phone link");
@@ -152,33 +155,76 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
         }
     }
 
-    /// <summary>Runs until the Wi-Fi ends. Returns what went wrong.</summary>
-    private async Task<string> RunOnceAsync(CancellationToken ct)
+    /// <summary>Runs until it is cancelled.</summary>
+    private async Task RunOnceAsync(CancellationToken ct)
     {
-        Set(LinkState.Starting, "Starting the Wi-Fi…");
-        if (_newWifi) { Save(); _newWifi = false; } // the phone remembers this Wi-Fi: keep its name and password
-        using var wifi = new DirectWifi(Ssid, Password);
-        var ip = await wifi.AddressAsync(ct).ConfigureAwait(false);
-        if (ip == null) return wifi.Ended.IsCompleted ? await wifi.Ended.ConfigureAwait(false) : "This PC's Wi-Fi can't make its own network.";
-        using var server = new PhoneServer(new IPEndPoint(ip, Port), this, Pairing);
+        Set(LinkState.Starting, "One moment…");
+        using var certificate = Certificate();
+        // On every network the PC is on, now and later. The firewall rule lets in only devices on the same network.
+        using var server = new PhoneServer(Socket.OSSupportsIPv6 ? IPAddress.IPv6Any : IPAddress.Any, Port, certificate, this, Pairing);
         void Show()
         {
-            _input.ReleaseAll(); // whatever the last connection held down
-            Set(server.PhoneConnected ? LinkState.Connected : LinkState.Waiting, "");
+            if (server.PhoneConnected) Set(LinkState.Connected, "");
+            else if (NetworkAddress() == null) Set(LinkState.Problem, "This PC isn't connected to a Wi-Fi or network.");
+            else Set(LinkState.Waiting, "");
         }
-        server.ConnectionChanged += Show;
-        lock (_gate) _server = server;
+        void PhoneChanged()
+        {
+            _input.ReleaseAll(); // whatever the last connection held down
+            Show();
+        }
+        void NetworkChanged(object? sender, EventArgs e) => Show();
+        server.ConnectionChanged += PhoneChanged;
+        NetworkChange.NetworkAddressChanged += NetworkChanged;
+        _server = server;
         try
         {
             Show();
-            return await wifi.Ended.WaitAsync(ct).ConfigureAwait(false);
+            await Task.Delay(Timeout.Infinite, ct).ConfigureAwait(false);
         }
         finally
         {
-            server.ConnectionChanged -= Show;
+            NetworkChange.NetworkAddressChanged -= NetworkChanged;
+            server.ConnectionChanged -= PhoneChanged;
+            _server = null;
             _input.ReleaseAll();
-            lock (_gate) _server = null;
         }
+    }
+
+    /// <summary>This PC's address on the network it reaches the router through; Wi-Fi first, because the phone is there.</summary>
+    private static IPAddress? NetworkAddress()
+    {
+        try
+        {
+            return NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel or NetworkInterfaceType.Ppp))
+                .Where(n => n.GetIPProperties().GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)))
+                .OrderBy(n => n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ? 0 : 1)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address)
+                .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !a.ToString().StartsWith("169.254."));
+        }
+        catch (NetworkInformationException) { return null; } // the network is changing right now
+    }
+
+    /// <summary>The saved certificate, or a new one when the PC has another name now or the old one runs out.</summary>
+    private PhoneCertificate Certificate()
+    {
+        var name = Dns.GetHostName().ToLowerInvariant() + ".local";
+        if (_saved.Certificate is { Length: > 0 } text)
+        {
+            try
+            {
+                var old = PhoneCertificate.Load(ProtectedData.Unprotect(Convert.FromBase64String(text), null, DataProtectionScope.CurrentUser));
+                if (old.IsGoodFor(name, DateTimeOffset.Now)) return old;
+                old.Dispose();
+            }
+            catch (Exception ex) { WindowsIntegration.Log(ex, "Phone certificate"); } // damaged, or from another PC
+        }
+        var made = PhoneCertificate.Create(name, DateTimeOffset.Now);
+        _saved.Certificate = Convert.ToBase64String(ProtectedData.Protect(made.Save(), null, DataProtectionScope.CurrentUser));
+        if (Pairing.HasPhone) Pairing.Forget(); // the phone must be set up again for it (this saves too)
+        else Save();
+        return made;
     }
 
     // ------------------------------------------------------------------ what the phone asks for
@@ -210,38 +256,24 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
         return png;
     }
 
-    // ------------------------------------------------------------------ saved: Wi-Fi name and password, paired phone
+    // ------------------------------------------------------------------ saved: certificate and paired phone
 
     private sealed class Saved
     {
-        public string Ssid { get; set; } = "";
-        /// <summary>Encrypted for this Windows user.</summary>
-        public string Password { get; set; } = "";
+        /// <summary>With its private key, encrypted for this Windows user.</summary>
+        public string? Certificate { get; set; }
         public string? KeyHash { get; set; }
         public string? PhoneName { get; set; }
     }
 
-    private (Saved, string) LoadSaved()
+    private Saved LoadSaved()
     {
-        try
-        {
-            if (File.Exists(_path) && JsonSerializer.Deserialize<Saved>(File.ReadAllText(_path)) is { Ssid.Length: > 0 } s)
-                return (s, Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(s.Password), null, DataProtectionScope.CurrentUser)));
-        }
-        catch (Exception ex) { WindowsIntegration.Log(ex, "phone.json"); } // damaged, or from another PC: make a new Wi-Fi
-        const string letters = "abcdefghjkmnpqrstuvwxyz23456789";
-        var password = RandomNumberGenerator.GetString(letters, 14);
-        var fresh = new Saved
-        {
-            Ssid = "Saathi-" + RandomNumberGenerator.GetString(letters, 4),
-            Password = Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(password), null, DataProtectionScope.CurrentUser)),
-        };
-        _newWifi = true;
-        return (fresh, password);
+        try { if (File.Exists(_path) && JsonSerializer.Deserialize<Saved>(File.ReadAllText(_path)) is { } s) return s; }
+        catch (Exception ex) { WindowsIntegration.Log(ex, "phone.json"); } // damaged: the phone is connected again
+        return new Saved();
     }
 
     private readonly object _saveGate = new();
-    private bool _newWifi;
 
     private void Save()
     {

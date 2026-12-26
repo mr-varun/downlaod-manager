@@ -51,12 +51,12 @@ internal sealed class PhoneCard : Border
         var name = _link.PhoneName ?? "iPhone";
         (_state.Text, _detail.Text, _dot.Fill) = state switch
         {
-            LinkState.Off => (_tool.Name + " is off", "Turn it on to use it from your iPhone, over this PC's own Wi-Fi.", Ui.Muted),
+            LinkState.Off => (_tool.Name + " is off", "Turn it on to use it from your iPhone, on the same Wi-Fi as this PC.", Ui.Muted),
             LinkState.NeedsPermission => ("One permission is missing", _link.Message, Ui.Warning),
             LinkState.Starting => ("Starting…", _link.Message, Ui.Warning),
-            LinkState.Connected => (name + " is connected", "Wi-Fi " + _link.Ssid, Ui.Success),
-            LinkState.Waiting when has => ("Waiting for your " + name, $"On the {name} join the Wi-Fi {_link.Ssid} and open Saathi.", Ui.Accent),
-            LinkState.Waiting => ("Ready to connect", "Press Connect iPhone and scan the two codes.", Ui.Accent),
+            LinkState.Connected => (name + " is connected", _link.Link ?? "", Ui.Success),
+            LinkState.Waiting when has => ("Waiting for your " + name, $"Open Saathi on it, on the same Wi-Fi as this PC: {_link.Link}", Ui.Accent),
+            LinkState.Waiting => ("Ready to connect", "Press Connect iPhone and scan the code.", Ui.Accent),
             _ => ("There is a problem", _link.Message + " Saathi tries again by itself.", Ui.Danger),
         };
         _shown = state;

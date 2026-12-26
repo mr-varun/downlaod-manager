@@ -38,14 +38,16 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 
 ## Tools (Dev Pad, mouse + keyboard, voice)
 
-`ToolCatalog` in `Vdm.Core/Tools.cs` lists them; `Ready: false` shows a tool as "coming soon" and keeps it off whatever the settings file says (`AppSettings.IsToolOn`). The sidebar lists them under the downloads, and `ToolPage` takes the place of the download list. Every tool is off by default. The phone side is a web page served by the app (no APK), over the PC's own Wi-Fi. The user's own apps, links and keys stay in the data folder, never in this public repository.
+`ToolCatalog` in `Vdm.Core/Tools.cs` lists them; `Ready: false` shows a tool as "coming soon" and keeps it off whatever the settings file says (`AppSettings.IsToolOn`). The sidebar lists them under the downloads, and `ToolPage` takes the place of the download list. Every tool is off by default. The phone side is a web page served by the app (no APK), over any network both are on, at the fixed link `https://<pc name>.local:<port>`. The user's own apps, links and keys stay in the data folder, never in this public repository.
 
-- **Core** (`src/Vdm.Core/Phone`, tested): `PadLayout` (pages and keys, `devpad.json`), `PhonePairing` (one phone; one-time code + approval on the PC, only the key's hash is stored), `PhoneServer` (own small HTTP + WebSocket server), `web/` (the phone page, embedded).
-- **App** (`src/Vdm.App/DevPad`): `PhoneLink` runs it all (state, retry, `phone.json`), `DirectWifi` (Wi-Fi Direct in legacy mode), `FirewallRule`, `KeyLauncher`, `ShellIcons`, `InputSender`, `GKeys` (G1-G6 as Ctrl+Alt+Shift+1-6), `PhoneCard` (connection card on both tool pages), and the windows.
-- The server binds only to the Wi-Fi Direct address, never to all addresses. For Dev Pad the phone sends a key **id**, never a path or command; anything it sends before pairing must do nothing.
+- **Core** (`src/Vdm.Core/Phone`, tested): `PadLayout` (pages and keys, `devpad.json`), `PhonePairing` (one phone; one-time code + approval on the PC, only the key's hash is stored), `PhoneCertificate` (own root + server certificate; the root's key is never kept), `PhoneServer` (own small HTTPS + WebSocket server), `web/` (the phone page, embedded).
+- **App** (`src/Vdm.App/DevPad`): `PhoneLink` runs it all (state, retry, `phone.json`), `FirewallRule`, `KeyLauncher`, `ShellIcons`, `InputSender`, `GKeys` (G1-G6 as Ctrl+Alt+Shift+1-6), `PhoneCard` (connection card on both tool pages), and the windows.
+- The server listens on all addresses, so it keeps working when the network changes; the firewall rule (local subnet only), HTTPS and pairing protect it. Plain HTTP on the same port gives only the start page (`web/start.*`) and the root certificate: never serve or accept anything else there. Windows itself answers for `<pc name>.local` (mDNS).
+- For Dev Pad the phone sends a key **id**, never a path or command; anything it sends before pairing must do nothing.
 - Never start listening before `FirewallRule.IsAllowed()`: Windows would show its own question and may add a block rule.
 - Port 47800; a test copy (`VDM_TEST_DIR`) uses 47801 and its own firewall rule for the Debug exe path.
-- Without HTTPS, Safari gives the page no wake lock and no microphone.
+- A new certificate (other PC name, or about to run out) means the phone must be set up again, so it also forgets the phone.
+- The page is HTTPS, so Safari allows it the microphone and a wake lock. The first version used the PC's own Wi-Fi (Wi-Fi Direct) over HTTP; it is in the git history (`DirectWifi.cs`, up to `3789f69`).
 - **Mouse + keyboard:** `web/input.js` (gestures, keys, live typing by comparing the hidden box before and after) → `PhoneInput.Read` (checks every message; a wrong one ends the connection) → `InputSender` (SendInput). Messages are handled in order, so `IPhoneHost.Input` must stay quick. Moves go through `Smoother`, one step per screen picture, because the Wi-Fi sometimes delivers several at once.
 - Whatever the phone holds down (buttons, Ctrl, Alt, Shift, Win) must be let go when it disconnects: `InputSender.ReleaseAll`.
 - A key name used in `input.js` must exist in `PhoneKeys` (a test compares them).

@@ -1,6 +1,8 @@
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Net.WebSockets;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 
@@ -27,9 +29,21 @@ public sealed class PhoneTests : IDisposable
     private readonly FakePc _pc = new();
     private readonly PhonePairing _pairing = new() { Approve = _ => Task.FromResult(true) };
     private readonly PhoneServer _server;
-    private string Origin => "http://" + _server.Address;
+    // "127.0.0.1" stands in for "my-pc.local", which only other devices can look up.
+    private static readonly PhoneCertificate Certificate = PhoneCertificate.Create("127.0.0.1", DateTimeOffset.Now);
+    private string Origin => _server.Link.TrimEnd('/');
 
-    public PhoneTests() => _server = new PhoneServer(new IPEndPoint(IPAddress.Loopback, 0), _pc, _pairing);
+    /// <summary>Trusts what a phone trusts after its setup: this one root.</summary>
+    private static bool Trusted(X509Certificate? c)
+    {
+        using var chain = new X509Chain();
+        chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+        chain.ChainPolicy.CustomTrustStore.Add(new X509Certificate2(Certificate.Root));
+        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+        return chain.Build(new X509Certificate2(c!));
+    }
+
+    public PhoneTests() => _server = new PhoneServer(IPAddress.Loopback, 0, Certificate, _pc, _pairing);
 
     public void Dispose() { _server.Dispose(); Directory.Delete(_dir, true); }
 
@@ -37,8 +51,9 @@ public sealed class PhoneTests : IDisposable
     {
         var ws = new ClientWebSocket();
         ws.Options.SetRequestHeader("Origin", origin ?? Origin);
+        ws.Options.RemoteCertificateValidationCallback = (_, c, _, _) => Trusted(c);
         using var limit = new CancellationTokenSource(5000);
-        await ws.ConnectAsync(new Uri($"ws://{_server.Address}/ws"), limit.Token);
+        await ws.ConnectAsync(new Uri(Origin.Replace("https", "wss") + "/ws"), limit.Token);
         return ws;
     }
 
@@ -70,12 +85,19 @@ public sealed class PhoneTests : IDisposable
         return (ws, m!.Value.GetProperty("key").GetString()!);
     }
 
-    private async Task<string> RawAsync(string request)
+    private async Task<string> RawAsync(string request, bool secure = true)
     {
         using var c = new TcpClient();
-        await c.ConnectAsync(_server.Address);
-        await c.GetStream().WriteAsync(Encoding.ASCII.GetBytes(request));
-        using var r = new StreamReader(c.GetStream());
+        await c.ConnectAsync(IPAddress.Loopback, _server.Port);
+        Stream s = c.GetStream();
+        if (secure)
+        {
+            var tls = new SslStream(s, false, (_, cert, _, _) => Trusted(cert));
+            await tls.AuthenticateAsClientAsync("127.0.0.1");
+            s = tls;
+        }
+        await s.WriteAsync(Encoding.ASCII.GetBytes(request));
+        using var r = new StreamReader(s);
         return await r.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(5));
     }
 
@@ -87,7 +109,7 @@ public sealed class PhoneTests : IDisposable
     [InlineData("/icon.png", "image/png")]
     public async Task ServesThePhonePage(string path, string type)
     {
-        using var http = new HttpClient();
+        using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, c, _, _) => Trusted(c) });
         using var r = await http.GetAsync(Origin + path);
         Assert.Equal(HttpStatusCode.OK, r.StatusCode);
         Assert.Equal(type, r.Content.Headers.ContentType!.MediaType);
@@ -96,9 +118,44 @@ public sealed class PhoneTests : IDisposable
     }
 
     [Fact]
+    public async Task WithoutHttpsThereIsOnlyTheStartPage()
+    {
+        var host = $"Host: 192.168.1.5:{_server.Port}\r\n\r\n";
+        var page = await RawAsync("GET / HTTP/1.1\r\n" + host, secure: false);
+        Assert.StartsWith("HTTP/1.1 200", page);
+        Assert.Contains($"data-link=\"{_server.Link}\"", page);
+        Assert.StartsWith("HTTP/1.1 200", await RawAsync("GET /start.js HTTP/1.1\r\n" + host, secure: false));
+        Assert.Contains("application/x-x509-ca-cert", await RawAsync("GET /saathi.cer HTTP/1.1\r\n" + host, secure: false));
+        Assert.StartsWith("HTTP/1.1 404", await RawAsync("GET /app.js HTTP/1.1\r\n" + host, secure: false));
+        Assert.StartsWith("HTTP/1.1 404", await RawAsync("GET /ws HTTP/1.1\r\nUpgrade: websocket\r\nSec-WebSocket-Key: x\r\nOrigin: " + Origin + "\r\n" + host, secure: false));
+    }
+
+    [Fact]
+    public void TheCertificateIsWhatAnIphoneAccepts()
+    {
+        var now = DateTimeOffset.Now;
+        using var made = PhoneCertificate.Create("my-pc.local", now);
+        using var c = PhoneCertificate.Load(made.Save());
+        Assert.True(c.IsGoodFor("MY-PC.local", now));
+        Assert.False(c.IsGoodFor("other.local", now));
+        Assert.False(c.IsGoodFor("my-pc.local", now.AddDays(815)));
+        Assert.True((c.Server.NotAfter - c.Server.NotBefore).TotalDays <= 825);
+        Assert.True(c.Server.HasPrivateKey);
+        Assert.True(c.Server.MatchesHostname("my-pc.local"));
+        using var root = new X509Certificate2(c.Root);
+        Assert.False(root.HasPrivateKey); // the signing key is gone
+        Assert.False(c.Server.Extensions.OfType<X509BasicConstraintsExtension>().Single().CertificateAuthority);
+        using var chain = new X509Chain();
+        chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+        chain.ChainPolicy.CustomTrustStore.Add(root);
+        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+        Assert.True(chain.Build(c.Server));
+    }
+
+    [Fact]
     public async Task RefusesOtherAddressesNamesAndMethods()
     {
-        var a = _server.Address;
+        var a = "127.0.0.1:" + _server.Port;
         Assert.StartsWith("HTTP/1.1 404", await RawAsync($"GET /../settings.json HTTP/1.1\r\nHost: {a}\r\n\r\n"));
         Assert.StartsWith("HTTP/1.1 400", await RawAsync("GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n"));
         Assert.StartsWith("HTTP/1.1 405", await RawAsync($"POST / HTTP/1.1\r\nHost: {a}\r\n\r\n"));
@@ -266,11 +323,12 @@ public sealed class PhoneTests : IDisposable
     [Fact]
     public async Task ASilentPhoneCountsAsGone()
     {
-        using var server = new PhoneServer(new IPEndPoint(IPAddress.Loopback, 0), _pc, _pairing, TimeSpan.FromMilliseconds(300));
+        using var server = new PhoneServer(IPAddress.Loopback, 0, Certificate, _pc, _pairing, TimeSpan.FromMilliseconds(300));
         var gone = new TaskCompletionSource();
         var ws = new ClientWebSocket();
-        ws.Options.SetRequestHeader("Origin", "http://" + server.Address);
-        await ws.ConnectAsync(new Uri($"ws://{server.Address}/ws"), default);
+        ws.Options.SetRequestHeader("Origin", server.Link.TrimEnd('/'));
+        ws.Options.RemoteCertificateValidationCallback = (_, c, _, _) => Trusted(c);
+        await ws.ConnectAsync(new Uri(server.Link.Replace("https", "wss") + "ws"), default);
         await SendAsync(ws, new { t = "pair", code = _pairing.BeginCode(), name = "iPhone" });
         await NextAsync(ws);
         await NextAsync(ws);

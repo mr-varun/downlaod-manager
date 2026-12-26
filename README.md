@@ -22,11 +22,12 @@ Every tool is off until you turn it on.
 ### Dev Pad
 
 Pages of keys for apps, files, folders and websites. An app that is already open comes to the front. There is
-nothing to install on the phone: it opens a web page that the PC serves on a small Wi-Fi of its own (Wi-Fi Direct),
-so it needs no router and no internet, and the PC stays on its normal Wi-Fi.
+no app to install on the phone: it opens a web page from the PC. The link is fixed, `https://<your PC's name>.local:47800`,
+and works on every Wi-Fi that the PC and the phone share, at home or at the office, also without internet.
 
 1. Open **Dev Pad**, press **Turn on**, then **Allow** (Windows Firewall, needs an administrator once).
-2. Press **Connect iPhone** and scan the two codes: the first joins the Wi-Fi, the second opens the page.
+2. Press **Connect iPhone** and scan the code. The first time, the page shows how to trust the PC's certificate
+   (a few taps in the iPhone's Settings). Do this at home, not on a public Wi-Fi.
 3. Press **Allow** on the PC. On the phone use **Share > Add to Home Screen**.
 4. Press **Add key** and choose what the keys open.
 
@@ -47,11 +48,15 @@ It does not work in programs that run as administrator or on the lock screen: Wi
 
 ### How the phone link is protected
 
-The page is served only on the PC's own Wi-Fi, never on your home network. One phone at a time can be paired, with a
+The connection is HTTPS, so others on the same Wi-Fi can't read what you type. The certificate is made on your PC, and
+the key that signed it is thrown away at once, so it can't be used to imitate other sites. It lasts a little over two
+years; after that, or when the PC gets another name, connect the phone again. Windows Firewall lets in only devices on
+the same network. Anyone there can open the start page, but not use it: one phone at a time can be paired, with a
 code that works once and your approval on the PC. For Dev Pad the phone only sends which key was tapped, so it can open
 nothing that you didn't add. With **Mouse + keyboard** on, the paired phone can do what a real mouse and keyboard can.
-The connection is not HTTPS: it is protected by the Wi-Fi password.
-Windows allows only one of Mobile hotspot and the phone link at a time.
+
+Some office and guest networks don't let devices see each other. Then turn on the iPhone's Personal Hotspot and connect
+the PC to it: the link stays the same.
 
 ## What it does
 
@@ -146,7 +151,7 @@ downloading unless the site offers it or you have permission.
 - If the download list is ever damaged, Saathi keeps it as downloads.json.damaged-<time> and starts a new one
 - Partly downloaded files sit next to the final file as `name.<id>.vdmpart` until they finish
   (videos from sites: in a hidden folder `.vdm-<id>`).
-- Dev Pad: keys in `devpad.json`, the Wi-Fi password (encrypted) and the paired phone in `phone.json`, same folder
+- Dev Pad: keys in `devpad.json`, the certificate (encrypted) and the paired phone in `phone.json`, same folder
 - Problems are logged to %LOCALAPPDATA%\VDM\error.log
 
 ## Build from source

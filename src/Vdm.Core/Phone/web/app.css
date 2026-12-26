@@ -73,3 +73,10 @@ body.typing #mouse { padding-bottom:8px; }
 #tools button.on { background:var(--tile); color:#fff; }
 body:has(#tools:not([hidden])):not(.typing) #mouse { padding-bottom:10px; }
 body.off #mouse { opacity:.35; pointer-events:none; }
+#start { display:block; overflow:auto; padding:calc(env(safe-area-inset-top) + 28px) 24px calc(env(safe-area-inset-bottom) + 28px); line-height:1.5; }
+#start img { border-radius:16px; } #start h1 { font-size:26px; margin:14px 0 4px; } #start p { color:var(--muted); margin:0 0 18px; } #start b { color:var(--text); }
+#start ol { padding:0; margin:0 0 22px; list-style:none; counter-reset:n; }
+#start li { counter-increment:n; position:relative; padding:14px 14px 14px 52px; margin-bottom:10px; background:var(--tile); border-radius:14px; }
+#start li::before { content:counter(n); position:absolute; left:14px; top:13px; width:26px; height:26px; border-radius:50%; background:var(--accent); color:#fff; font-weight:700; font-size:14px; line-height:26px; text-align:center; }
+#start .big { display:block; background:var(--accent); color:#fff; font-weight:600; text-decoration:none; text-align:center; border-radius:12px; padding:13px; margin-bottom:8px; }
+#link { -webkit-user-select:text; user-select:text; overflow-wrap:anywhere; } #start .small { font-size:13.5px; }

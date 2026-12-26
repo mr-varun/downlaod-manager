@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
@@ -21,8 +22,9 @@ public interface IPhoneHost
 }
 
 /// <summary>
-/// The small web server behind the phone page. It listens on one address only (the PC's own Wi-Fi). The page itself
-/// is open to anyone on that Wi-Fi; everything else goes over one WebSocket that must first show the paired key.
+/// The small web server behind the phone page, for every network the PC is on. The page itself is open to anyone on that
+/// network; everything else goes over one encrypted WebSocket that must first show the paired key. Without HTTPS it
+/// gives only the start page, which helps a new phone to trust the certificate.
 /// </summary>
 public sealed class PhoneServer : IDisposable
 {
@@ -33,24 +35,37 @@ public sealed class PhoneServer : IDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly object _gate = new();
     private readonly TimeSpan _silence;
+    private readonly SslServerAuthenticationOptions _tls;
+    private readonly byte[] _root;
+    private readonly string _name;
     private Session? _phone;
     private int _connections;
 
-    public IPEndPoint Address { get; }
+    public int Port { get; }
+    /// <summary>The fixed address of the phone page. It stays the same on every network.</summary>
+    public string Link => $"https://{_name}/";
     public bool PhoneConnected { get { lock (_gate) return _phone != null; } }
 
     /// <summary>Raised on a background thread when the paired phone connects or goes away.</summary>
     public event Action? ConnectionChanged;
 
     /// <param name="silence">A phone that says nothing for this long is gone (the page pings every few seconds).</param>
-    public PhoneServer(IPEndPoint address, IPhoneHost host, PhonePairing pairing, TimeSpan? silence = null)
+    public PhoneServer(IPAddress address, int port, PhoneCertificate certificate, IPhoneHost host, PhonePairing pairing, TimeSpan? silence = null)
     {
         _host = host;
         _pairing = pairing;
         _silence = silence ?? TimeSpan.FromSeconds(15);
-        _listener = new TcpListener(address);
+        _root = certificate.Root;
+        _tls = new SslServerAuthenticationOptions
+        {
+            ServerCertificateContext = SslStreamCertificateContext.Create(certificate.Server, null, offline: true),
+            ApplicationProtocols = new() { SslApplicationProtocol.Http11 },
+        };
+        _listener = new TcpListener(address, port);
+        if (address.Equals(IPAddress.IPv6Any)) _listener.Server.DualMode = true; // IPv4 too
         _listener.Start();
-        Address = (IPEndPoint)_listener.LocalEndpoint;
+        Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+        _name = certificate.Host + ":" + Port;
         _ = Task.Run(AcceptAsync);
     }
 
@@ -100,11 +115,21 @@ public sealed class PhoneServer : IDisposable
     private async Task HandleAsync(TcpClient client)
     {
         client.NoDelay = true;
-        var stream = client.GetStream();
+        Stream stream = client.GetStream();
         string? head;
+        bool secure;
         using (var limit = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token))
         {
             limit.CancelAfter(TimeSpan.FromSeconds(10));
+            var one = new byte[1];
+            if (await client.Client.ReceiveAsync(one, SocketFlags.Peek, limit.Token).ConfigureAwait(false) == 0) return;
+            secure = one[0] == 0x16; // how every HTTPS connection starts
+            if (secure)
+            {
+                var tls = new SslStream(stream);
+                await tls.AuthenticateAsServerAsync(_tls, limit.Token).ConfigureAwait(false);
+                stream = tls;
+            }
             head = await ReadHeadAsync(stream, limit.Token).ConfigureAwait(false);
         }
         if (head == null) return;
@@ -119,14 +144,15 @@ public sealed class PhoneServer : IDisposable
         string Header(string n) => headers.TryGetValue(n, out var v) ? v : "";
 
         // A web page on another site must not reach this server through a made-up name (DNS rebinding).
-        if (first.Length != 3 || Header("Host") != Address.ToString()) { await SendAsync(stream, "400 Bad Request", "text/plain", "Bad request"u8.ToArray()).ConfigureAwait(false); return; }
+        if (first.Length != 3 || secure && !Header("Host").Equals(_name, StringComparison.OrdinalIgnoreCase)) { await SendAsync(stream, "400 Bad Request", "text/plain", "Bad request"u8.ToArray()).ConfigureAwait(false); return; }
         if (first[0] != "GET") { await SendAsync(stream, "405 Method Not Allowed", "text/plain", "Not allowed"u8.ToArray()).ConfigureAwait(false); return; }
 
         var path = first[1].Split('?')[0];
+        if (!secure) { await StartPageAsync(stream, path).ConfigureAwait(false); return; }
         if (path == "/ws")
         {
             var key = Header("Sec-WebSocket-Key");
-            if (key.Length == 0 || Header("Origin") != "http://" + Address) { await SendAsync(stream, "403 Forbidden", "text/plain", "Forbidden"u8.ToArray()).ConfigureAwait(false); return; }
+            if (key.Length == 0 || !Header("Origin").Equals("https://" + _name, StringComparison.OrdinalIgnoreCase)) { await SendAsync(stream, "403 Forbidden", "text/plain", "Forbidden"u8.ToArray()).ConfigureAwait(false); return; }
             var accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
             await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n"), _cts.Token).ConfigureAwait(false);
             using var ws = WebSocket.CreateFromStream(stream, new WebSocketCreationOptions { IsServer = true });
@@ -145,6 +171,16 @@ public sealed class PhoneServer : IDisposable
         if (file.Length == 0) await SendAsync(stream, "404 Not Found", "text/plain", "Not found"u8.ToArray()).ConfigureAwait(false);
         else await SendAsync(stream, "200 OK", type, WebFile(file)).ConfigureAwait(false);
     }
+
+    private Task StartPageAsync(Stream s, string path) => path switch
+    {
+        "/" => SendAsync(s, "200 OK", "text/html; charset=utf-8", Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(WebFile("start.html")).Replace("{{LINK}}", Link))),
+        "/start.js" => SendAsync(s, "200 OK", "text/javascript; charset=utf-8", WebFile("start.js")),
+        "/app.css" => SendAsync(s, "200 OK", "text/css; charset=utf-8", WebFile("app.css")),
+        "/icon.png" => SendAsync(s, "200 OK", "image/png", WebFile("icon.png")),
+        "/saathi.cer" => SendAsync(s, "200 OK", "application/x-x509-ca-cert", _root),
+        _ => SendAsync(s, "404 Not Found", "text/plain", "Not found"u8.ToArray()),
+    };
 
     private static async Task<string?> ReadHeadAsync(Stream stream, CancellationToken ct)
     {
@@ -165,7 +201,7 @@ public sealed class PhoneServer : IDisposable
     {
         var head = $"HTTP/1.1 {status}\r\nContent-Type: {type}\r\nContent-Length: {body.Length}\r\nCache-Control: no-cache\r\nConnection: close\r\n" +
                    "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n" +
-                   $"Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ws://{Address}; base-uri 'none'; form-action 'none'\r\n\r\n";
+                   $"Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://{_name} wss://{_name}; base-uri 'none'; form-action 'none'\r\n\r\n";
         await s.WriteAsync(Encoding.ASCII.GetBytes(head), _cts.Token).ConfigureAwait(false);
         await s.WriteAsync(body, _cts.Token).ConfigureAwait(false);
         await s.FlushAsync(_cts.Token).ConfigureAwait(false);

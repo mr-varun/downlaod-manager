@@ -38,7 +38,7 @@ function pair(c) {
 function connect() {
   clearTimeout(retry);
   if (ws) { ws.onclose = ws.onmessage = null; ws.close(); }
-  ws = new WebSocket("ws://" + location.host + "/ws");
+  ws = new WebSocket("wss://" + location.host + "/ws");
   alive = Date.now();
   ws.onopen = () => { alive = Date.now(); if (code) pair(code); else send({ t: "hello", key: key || "" }); };
   ws.onclose = () => { setOnline(false); retry = setTimeout(connect, 1000); };
