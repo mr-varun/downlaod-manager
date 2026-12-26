@@ -31,6 +31,20 @@ and works on every Wi-Fi that the PC and the phone share, at home or at the offi
 3. Press **Allow** on the PC. On the phone use **Share > Add to Home Screen**.
 4. Press **Add key** and choose what the keys open.
 
+A key can be an app, a file, a folder or a website, and also:
+
+| Key | What it does |
+|---|---|
+| Shortcut keys | Presses a combination such as Ctrl+Shift+P in the window in front |
+| Text | Types a saved text |
+| Command | Runs a command in a folder, in a command window that stays open |
+| PC action | Lock, screen off, sleep, restart, shut down, media, volume, screenshot and more |
+| Several keys in one | Opens other keys one after another |
+
+Keys can have their own emoji and colour, and can be dragged into order. On the phone a green line marks the apps that are
+open; hold such a key for a new window or to close it. The last page, **PC**, shows volume, processor, memory, battery and
+your downloads. Sleep, restart and shut down ask first.
+
 A key can also be opened by a G key (G1 to G6) of your keyboard: click the key, choose **Keyboard key**, and set that
 G key to Ctrl+Alt+Shift+1 (to 6) in the keyboard's own program.
 

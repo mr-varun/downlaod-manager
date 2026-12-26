@@ -17,10 +17,13 @@ public sealed class PhoneTests : IDisposable
         public readonly System.Collections.Concurrent.ConcurrentQueue<PhoneInput> Inputs = new();
         public void Input(PhoneInput i) => Inputs.Enqueue(i);
         public object PadForPhone() => new { pages = new[] { new { name = "Home", keys = new[] { new { id = "k1", name = "Editor" } } } } };
-        public async Task<(bool Ok, string Message)> PressAsync(string id)
+        public readonly System.Collections.Concurrent.ConcurrentQueue<string> Did = new();
+        public void Pc(string action, int value) => Did.Enqueue(action + value);
+        public void Watch(bool on) => Did.Enqueue("watch" + on);
+        public async Task<(bool Ok, string Message)> PressAsync(string id, string how)
         {
             await Task.Delay(Slow);
-            lock (Pressed) Pressed.Add(id);
+            lock (Pressed) Pressed.Add(id + how);
             return id == "k1" ? (true, "") : (false, "This key is no longer there");
         }
     }
@@ -105,6 +108,7 @@ public sealed class PhoneTests : IDisposable
     [InlineData("/", "text/html")]
     [InlineData("/app.js", "text/javascript")]
     [InlineData("/input.js", "text/javascript")]
+    [InlineData("/pc.js", "text/javascript")]
     [InlineData("/app.css", "text/css")]
     [InlineData("/icon.png", "image/png")]
     public async Task ServesThePhonePage(string path, string type)
@@ -212,6 +216,29 @@ public sealed class PhoneTests : IDisposable
         Assert.Equal("done", Kind(done));
         Assert.True(done!.Value.GetProperty("ok").GetBoolean());
         Assert.Equal(new[] { "k1" }, _pc.Pressed);
+    }
+
+    [Fact]
+    public async Task ThePcPageMayOnlyDoHarmlessThings()
+    {
+        var (ws, _) = await PairAsync();
+        await SendAsync(ws, new { t = "press", id = "k1", how = "close" });
+        Assert.Equal("done", Kind(await NextAsync(ws)));
+        await SendAsync(ws, new { t = "pc", a = "volume", v = 250 });
+        await SendAsync(ws, new { t = "pc", a = "lock" });
+        await SendAsync(ws, new { t = "watch", on = true });
+        await SendAsync(ws, new { t = "ping" });
+        Assert.Equal("pong", Kind(await NextAsync(ws)));
+        Assert.Equal(new[] { "k1close" }, _pc.Pressed);
+        Assert.Equal(new[] { "volume100", "lock-1", "watchTrue" }, _pc.Did);
+        _server.Send(() => new { t = "open", ids = new[] { "k1" } });
+        Assert.Equal("open", Kind(await NextAsync(ws)));
+        await SendAsync(ws, new { t = "pc", a = "shutdown" });
+        Assert.Equal("closed", Kind(await NextAsync(ws)));
+        using var stranger = await OpenAsync();
+        await SendAsync(stranger, new { t = "pc", a = "lock" });
+        Assert.Equal("closed", Kind(await NextAsync(stranger)));
+        Assert.Equal(3, _pc.Did.Count);
     }
 
     [Fact]
@@ -349,7 +376,7 @@ public sealed class PhoneTests : IDisposable
             new PadKey { Id = "same", Name = "  Site  ", Kind = PadKinds.Web, Target = "https://example.com" },
             new PadKey { Id = "same", Name = "", Kind = PadKinds.App, Target = "Some.App", Program = @"C:\a.exe" },
             new PadKey { Name = "Bad address", Kind = PadKinds.Web, Target = "javascript:alert(1)" },
-            new PadKey { Name = "Bad kind", Kind = "command", Target = "format c:" },
+            new PadKey { Name = "Bad kind", Kind = "nonsense", Target = "format c:" },
             new PadKey { Name = "Bad path", Kind = PadKinds.File, Target = "calc.exe" },
         }));
         Assert.Equal(1, changes);

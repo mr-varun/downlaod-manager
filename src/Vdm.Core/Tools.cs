@@ -16,8 +16,10 @@ public static class ToolCatalog
     {
         new(DevPad, "Dev Pad", "App icons on your iPhone. Tap one and the app opens on this PC.", new[]
         {
-            "Your own pages of apps, folders, websites and shortcuts",
-            "An app that is already open comes to the front",
+            "Your own pages of apps, folders, websites, shortcuts, texts and commands",
+            "One key can open several things, one after another",
+            "An app that is already open comes to the front; hold its key for more",
+            "A PC page with volume, battery and your downloads",
             "One fixed link, on any Wi-Fi that this PC and the iPhone share",
             "Opens only what you added here",
         }, Ready: true),

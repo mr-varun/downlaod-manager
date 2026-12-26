@@ -38,6 +38,12 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
     /// <summary>Tells whether a tool is on. The phone sees and can use only those.</summary>
     public Func<string, bool> IsOn { get; set; } = _ => false;
     public PadLayout Pad { get; }
+    public KeyRunner Runner { get; }
+    /// <summary>For the PC page.</summary>
+    public DownloadManager? Downloads { get; set; }
+    private readonly PcStatus _pc = new();
+    private volatile bool _watching;
+    private volatile string _shownOpen = "";
     public PhonePairing Pairing { get; }
     public LinkState State { get; private set; } = LinkState.Off;
     public string Message { get; private set; } = "";
@@ -53,6 +59,8 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
     public PhoneLink()
     {
         Pad = new PadLayout(Path.Combine(WindowsIntegration.DataDir, "devpad.json"));
+        Runner = new KeyRunner(Pad, _input);
+        Runner.Failed += text => _server?.Send(() => new { t = "note", text });
         _saved = LoadSaved();
         Pairing = new PhonePairing(_saved.KeyHash);
         Pairing.Changed += (hash, name) =>
@@ -171,6 +179,8 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
         void PhoneChanged()
         {
             _input.ReleaseAll(); // whatever the last connection held down
+            _watching = false;
+            _shownOpen = "";
             Show();
         }
         void NetworkChanged(object? sender, EventArgs e) => Show();
@@ -180,7 +190,13 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
         try
         {
             Show();
-            await Task.Delay(Timeout.Infinite, ct).ConfigureAwait(false);
+            while (true)
+            {
+                await Task.Delay(_watching ? 1500 : 2500, ct).ConfigureAwait(false);
+                if (!server.PhoneConnected || !IsOn(ToolCatalog.DevPad)) continue;
+                try { Report(server); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { WindowsIntegration.Log(ex, "Phone status"); }
+            }
         }
         finally
         {
@@ -232,19 +248,65 @@ internal sealed class PhoneLink : IPhoneHost, IDisposable
     public object PadForPhone() => new
     {
         tools = ToolCatalog.All.Where(t => IsOn(t.Id)).Select(t => t.Id),
-        pages = !IsOn(ToolCatalog.DevPad) ? Array.Empty<object>() : Pad.Pages.Select(p => new { name = p.Name, keys = p.Keys.Select(k => new { id = k.Id, name = k.Name, icon = IconOf(k) }) }).ToArray<object>(),
+        pages = !IsOn(ToolCatalog.DevPad) ? Array.Empty<object>() : Pad.Pages.Select(p => new { name = p.Name, keys = p.Keys.Select(k => new { id = k.Id, name = k.Name, icon = IconOf(k), emoji = PadLooks.Emoji(k), color = k.Color, windows = KeyLauncher.HasWindows(k), ask = k.Kind == PadKinds.Action && PcActions.Find(k.Target)?.Ask == true }) }).ToArray<object>(),
     };
 
     public void Input(PhoneInput input) { if (IsOn(ToolCatalog.MouseKeyboard)) _input.Do(input); }
 
-    public Task<(bool Ok, string Message)> PressAsync(string keyId)
+    /// <summary>Tells the phone which apps are open, and the numbers of its PC page while that is shown.</summary>
+    private void Report(PhoneServer server)
+    {
+        var open = KeyLauncher.OpenKeys(Pad.Pages.SelectMany(p => p.Keys));
+        var text = string.Join(' ', open);
+        if (text != _shownOpen)
+        {
+            _shownOpen = text;
+            server.Send(() => new { t = "open", ids = open });
+        }
+        if (_watching) SendPc(server);
+    }
+
+    private void SendPc(PhoneServer server)
+    {
+        object pc;
+        lock (_pc) pc = _pc.Read();
+        var items = Downloads?.Items.Where(d => d.Status != DownloadStatus.Completed).ToList() ?? new();
+        server.Send(() => new
+        {
+            t = "pc", pc,
+            downloads = items.OrderByDescending(d => d.Status.IsActive()).Take(5).Select(d => new { name = d.FileName, percent = Math.Round(d.Progress), status = d.Status.IsActive() ? d.SpeedText : d.StatusText }),
+            more = Math.Max(0, items.Count - 5),
+            running = items.Any(d => d.Status.IsActive()),
+        });
+    }
+
+    public void Watch(bool on)
+    {
+        _watching = on && IsOn(ToolCatalog.DevPad);
+        if (_watching && _server is { } s) _ = Task.Run(() => SendPc(s));
+    }
+
+    public void Pc(string action, int value)
+    {
+        if (!IsOn(ToolCatalog.DevPad)) return;
+        switch (action)
+        {
+            case "volume": PcStatus.SetVolume(value); return;
+            case "pause": Downloads?.PauseAll(); break;
+            case "resume": Downloads?.ResumeAll(); break;
+            default: Runner.DoAction(action); break;
+        }
+        if (_server is { } s) _ = Task.Delay(250).ContinueWith(_ => SendPc(s));
+    }
+
+    public Task<(bool Ok, string Message)> PressAsync(string keyId, string how)
     {
         var key = IsOn(ToolCatalog.DevPad) ? Pad.Find(keyId) : null;
         if (key == null) return Task.FromResult((false, "This key is no longer there"));
         var now = DateTime.UtcNow;
         if (_lastPress.TryGetValue(key.Id, out var last) && now - last < TimeSpan.FromMilliseconds(600)) return Task.FromResult((true, ""));
         _lastPress[key.Id] = now;
-        return KeyLauncher.OpenAsync(key);
+        return Runner.RunAsync(key, how);
     }
 
     /// <summary>The key's icon as base64 PNG, or null (the phone then draws the first letter).</summary>

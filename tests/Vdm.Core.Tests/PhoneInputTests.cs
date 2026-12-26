@@ -42,6 +42,45 @@ public class PhoneInputTests
     [InlineData("""{"t":"key","k":"9"}""", new ushort[] { 0x39 })]
     public void KeysComeOutHeldKeysFirst(string json, ushort[] codes) => Assert.Equal(codes, Read(json)!.Keys);
 
+    [Theory]
+    [InlineData("Ctrl + Shift+P", new ushort[] { 0x11, 0x10, 0x50 })]
+    [InlineData("windows+Escape", new ushort[] { 0x5B, 0x1B })]
+    [InlineData("F5", new ushort[] { 0x74 })]
+    [InlineData("ctrl+plus", new ushort[] { 0x11, 0xBB })]
+    [InlineData("win", new ushort[] { 0x5B })]
+    [InlineData("a+b", null)]
+    [InlineData("ctrl+", null)]
+    [InlineData("ctrl+ctrl", null)]
+    [InlineData("", null)]
+    [InlineData("hello", null)]
+    public void TypedCombinationsAreRead(string text, ushort[]? codes) => Assert.Equal(codes, PhoneKeys.Parse(text));
+
+    [Fact]
+    public void NewKindsOfKeysAreSavedAndCleaned()
+    {
+        var dir = Directory.CreateTempSubdirectory("vdm-kinds-").FullName;
+        try
+        {
+            var path = Path.Combine(dir, "devpad.json");
+            new PadLayout(path).Update(p => p[0].Keys.AddRange(new[]
+            {
+                new PadKey { Name = "Palette", Kind = PadKinds.Keys, Target = "ctrl+shift+p", Emoji = "🎨", Color = "pink" },
+                new PadKey { Name = "Run", Kind = PadKinds.Command, Target = "npm run dev", Folder = @" D:\site ", Color = "nonsense", Emoji = "far too long" },
+                new PadKey { Name = "Lock", Kind = PadKinds.Action, Target = "lock" },
+                new PadKey { Name = "Bad", Kind = PadKinds.Action, Target = "format" },
+                new PadKey { Name = "Bad", Kind = PadKinds.Keys, Target = "a+b" },
+                new PadKey { Name = "Bad", Kind = PadKinds.Text, Target = new string('x', PadKinds.MaxText + 1) },
+            }));
+            var keys = new PadLayout(path).Pages[0].Keys;
+            Assert.Equal(new[] { "Palette", "Run", "Lock" }, keys.Select(k => k.Name));
+            Assert.Equal(("🎨", "pink"), (keys[0].Emoji, keys[0].Color));
+            Assert.Equal((@"D:\site", "", "f"), (keys[1].Folder, keys[1].Color, keys[1].Emoji));
+            Assert.Equal("🔒", PadLooks.Emoji(keys[2]));
+            Assert.All(PcActions.All, a => Assert.True(PadKinds.IsValid(PadKinds.Action, a.Id)));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     [Fact]
     public void EveryKeyOnThePhonePageIsKnown()
     {

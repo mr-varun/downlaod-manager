@@ -14,15 +14,15 @@ namespace Vdm.App;
 /// <summary>Opens what a Dev Pad key stands for. An app that is already open comes to the front instead.</summary>
 internal static class KeyLauncher
 {
-    public static async Task<(bool Ok, string Message)> OpenAsync(PadKey key)
+    public static async Task<(bool Ok, string Message)> OpenAsync(PadKey key, bool another = false)
     {
-        var work = ShellIcons.OnShellThread(() => Open(key));
+        var work = ShellIcons.OnShellThread(() => Open(key, another));
         // Windows may be asking something on the PC (administrator rights): tell the phone instead of waiting.
         if (await Task.WhenAny(work, Task.Delay(4000)).ConfigureAwait(false) != work) return (true, "Look at the PC: it is still opening");
         return await work.ConfigureAwait(false);
     }
 
-    private static (bool, string) Open(PadKey key)
+    private static (bool, string) Open(PadKey key, bool another)
     {
         try
         {
@@ -32,10 +32,10 @@ internal static class KeyLauncher
                 case PadKinds.Folder when !Directory.Exists(key.Target):
                     return (false, key.Name + " is no longer there");
                 case PadKinds.App:
-                    if (BringToFront(key.Target, key.Program)) return (true, "");
+                    if (!another && BringToFront(key.Target, key.Program)) return (true, "");
                     break;
-                case PadKinds.File when key.Target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase):
-                    if (BringToFront(null, key.Target)) return (true, "");
+                case PadKinds.File when IsProgram(key):
+                    if (!another && BringToFront(null, key.Target)) return (true, "");
                     break;
                 case PadKinds.Web when !PadKinds.IsWebAddress(key.Target):
                     return (false, "This address can't be opened");
@@ -96,7 +96,7 @@ internal static class KeyLauncher
     /// Windows lets only the program that got the last input choose the front window. An empty mouse event counts as
     /// input and does nothing else; the started program may then come to the front too.
     /// </summary>
-    private static void TakeFocusRight()
+    public static void TakeFocusRight()
     {
         SendInput(1, new Input[1], Marshal.SizeOf<Input>());
         AllowSetForegroundWindow(-1);
@@ -104,7 +104,7 @@ internal static class KeyLauncher
 
     private static bool BringToFront(string? appId, string? program)
     {
-        var windows = Windows().Where(h => BelongsTo(h, appId, program)).ToList(); // front to back
+        var windows = Windows().Where(h => Belongs(Identify(h), appId, program)).ToList(); // front to back
         if (windows.Count == 0) return false;
         // Already in front: the next press shows the app's next window.
         var target = windows[0] == GetForegroundWindow() ? windows[^1] : windows[0];
@@ -113,6 +113,32 @@ internal static class KeyLauncher
         SetForegroundWindow(target);
         return true;
     }
+
+    private static bool IsProgram(PadKey k) => k.Kind == PadKinds.File && k.Target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True for keys whose windows can be found: they show when they are open, and can be closed.</summary>
+    public static bool HasWindows(PadKey k) => k.Kind == PadKinds.App || IsProgram(k);
+
+    private static (string? AppId, string? Program) Owner(PadKey k) => k.Kind == PadKinds.App ? (k.Target, k.Program) : (null, k.Target);
+
+    /// <summary>The ids of the keys whose app has a window open now.</summary>
+    public static List<string> OpenKeys(IEnumerable<PadKey> keys)
+    {
+        var windows = Windows().Select(Identify).ToList();
+        return keys.Where(HasWindows).Where(k => windows.Any(w => Belongs(w, Owner(k).AppId, Owner(k).Program))).Select(k => k.Id).ToList();
+    }
+
+    /// <summary>Asks the app's front window to close, like its X button. The app can still ask to save something.</summary>
+    public static (bool, string) Close(PadKey key)
+    {
+        if (!HasWindows(key)) return (false, "This key has no window to close");
+        var (appId, program) = Owner(key);
+        var window = Windows().FirstOrDefault(h => Belongs(Identify(h), appId, program));
+        if (window == IntPtr.Zero) return (false, key.Name + " isn't open");
+        return PostMessageW(window, 0x10 /* close */, IntPtr.Zero, IntPtr.Zero) ? (true, "") : (false, "Windows doesn't allow closing " + key.Name);
+    }
+
+    [DllImport("user32.dll")] private static extern bool PostMessageW(IntPtr h, uint message, IntPtr w, IntPtr l);
 
     private static List<IntPtr> Windows()
     {
@@ -128,31 +154,34 @@ internal static class KeyLauncher
         return list;
     }
 
-    private static bool BelongsTo(IntPtr h, string? appId, string? program)
+    /// <summary>Whose window it is: the app id the window gives, the one of its program, and the program's path.</summary>
+    private sealed record Identity(string? WindowId, string? ProcessId, string? Path);
+
+    private static Identity Identify(IntPtr h)
     {
         var windowId = WindowAppId(h);
-        if (windowId != null) // the window says which app it is; a web app in Chrome is not Chrome
-        {
-            if (appId != null && string.Equals(windowId, appId, StringComparison.OrdinalIgnoreCase)) return true;
-            if (appId != null && program == null) return false;
-        }
         GetWindowThreadProcessId(h, out int pid);
         var process = OpenProcess(0x1000 /* query limited */, false, pid);
-        if (process == IntPtr.Zero) return false;
+        if (process == IntPtr.Zero) return new(windowId, null, null);
         try
         {
-            if (appId != null)
-            {
-                int n = 512;
-                var id = new StringBuilder(n);
-                if (GetApplicationUserModelId(process, ref n, id) == 0 && string.Equals(id.ToString(), appId, StringComparison.OrdinalIgnoreCase)) return true;
-            }
-            if (program == null) return false;
-            int size = 1024;
+            int n = 512, size = 1024;
+            var id = new StringBuilder(n);
             var path = new StringBuilder(size);
-            return QueryFullProcessImageNameW(process, 0, path, ref size) && string.Equals(path.ToString(), program, StringComparison.OrdinalIgnoreCase);
+            return new(windowId,
+                GetApplicationUserModelId(process, ref n, id) == 0 ? id.ToString() : null,
+                QueryFullProcessImageNameW(process, 0, path, ref size) ? path.ToString() : null);
         }
         finally { CloseHandle(process); }
+    }
+
+    private static bool Belongs(Identity w, string? appId, string? program)
+    {
+        static bool Same(string? a, string? b) => a != null && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        if (Same(appId, w.WindowId)) return true;
+        // The window says which app it is; a web app in Chrome is not Chrome.
+        if (w.WindowId != null && appId != null && program == null) return false;
+        return Same(appId, w.ProcessId) || Same(program, w.Path);
     }
 
     private static string? WindowAppId(IntPtr h)

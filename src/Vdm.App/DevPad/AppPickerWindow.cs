@@ -98,13 +98,13 @@ internal sealed class AppPickerWindow : Window
     }
 }
 
-/// <summary>A small window that asks for one or two lines of text.</summary>
+/// <summary>A small window that asks for a few texts.</summary>
 internal sealed class AskWindow : Window
 {
     private readonly TextBox[] _boxes;
     private readonly TextBlock _error = new() { Foreground = Ui.Danger, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
 
-    public AskWindow(string title, (string Label, string Value)[] fields, Func<string[], string?> check)
+    public AskWindow(string title, (string Label, string Value)[] fields, Func<string[], string?> check, string? hint = null, int tall = -1)
     {
         Ui.ApplyWindowDefaults(this);
         Title = title;
@@ -114,14 +114,16 @@ internal sealed class AskWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
         var panel = new StackPanel { Margin = new Thickness(18, 8, 18, 14) };
-        _boxes = fields.Select(f =>
+        _boxes = fields.Select((f, i) =>
         {
             var b = new TextBox { Text = f.Value, Padding = new Thickness(6, 5, 6, 5) };
+            if (i == tall) (b.AcceptsReturn, b.Height, b.TextWrapping, b.VerticalScrollBarVisibility) = (true, 130, TextWrapping.Wrap, ScrollBarVisibility.Auto);
             AutomationProperties.SetName(b, f.Label);
             panel.Children.Add(Ui.Label(f.Label));
             panel.Children.Add(b);
             return b;
         }).ToArray();
+        if (hint != null) panel.Children.Add(Ui.Hint(hint));
         panel.Children.Add(_error);
         var cancel = Ui.DialogButton("Cancel");
         cancel.IsCancel = true;

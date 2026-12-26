@@ -45,6 +45,8 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 - The server listens on all addresses, so it keeps working when the network changes; the firewall rule (local subnet only), HTTPS and pairing protect it. Plain HTTP on the same port gives only the start page (`web/start.*`) and the root certificate: never serve or accept anything else there. Windows itself answers for `<pc name>.local` (mDNS).
 - For Dev Pad the phone sends a key **id**, never a path or command; anything it sends before pairing must do nothing.
 - Never start listening before `FirewallRule.IsAllowed()`: Windows would show its own question and may add a block rule.
+- **Key kinds** (`PadKinds`): `KeyRunner` does them all; `KeyLauncher` only opens, finds and closes windows. A new kind needs `PadKinds.IsValid`, `KeyRunner`, `DevPadPage.Editor` + the Add key menu, and `PadLooks.Emoji`.
+- **PC page** (`web/pc.js`): the phone may only do what `PcActions.OnPcPage` allows without a key. Anything that can lose work (sleep, restart, shut down) must be a key the user added, with `Ask: true`. Numbers are sent only while the page is shown (`watch`).
 - Port 47800; a test copy (`VDM_TEST_DIR`) uses 47801 and its own firewall rule for the Debug exe path.
 - A new certificate (other PC name, or about to run out) means the phone must be set up again, so it also forgets the phone.
 - The page is HTTPS, so Safari allows it the microphone and a wake lock. The first version used the PC's own Wi-Fi (Wi-Fi Direct) over HTTP; it is in the git history (`DirectWifi.cs`, up to `3789f69`).

@@ -89,6 +89,25 @@ public static class PhoneKeys
     }
 
     public static ushort? Code(string name) => Codes.TryGetValue(name, out var c) ? c : null;
+    /// <summary>Reads a combination a person typed, like "Ctrl + Shift+P". Null when a part isn't a key. Only the last part may be a normal key.</summary>
+    public static IReadOnlyList<ushort>? Parse(string? text)
+    {
+        var parts = (text ?? "").Split('+').Select(p => p.Trim().ToLowerInvariant()).Select(p => Other.TryGetValue(p, out var o) ? o : p).ToList();
+        var keys = new List<ushort>();
+        for (int i = 0; i < parts.Count; i++)
+        {
+            if ((i < parts.Count - 1 ? Modifier(parts[i]) : Code(parts[i])) is not { } code || keys.Contains(code)) return null;
+            keys.Add(code);
+        }
+        return keys;
+    }
+
+    private static readonly Dictionary<string, string> Other = new()
+    {
+        ["control"] = "ctrl", ["windows"] = "win", ["escape"] = "esc", ["return"] = "enter", ["delete"] = "del", ["insert"] = "ins", ["backspace"] = "back",
+        ["pageup"] = "pgup", ["pagedown"] = "pgdn", ["prtsc"] = "print", ["printscreen"] = "print", ["plus"] = "=", ["minus"] = "-",
+    };
+
     public static ushort? Modifier(string name) => name is "ctrl" or "alt" or "shift" or "win" ? Codes[name] : null;
 }
 

@@ -15,7 +15,15 @@ public interface IPhoneHost
     object PadForPhone();
 
     /// <summary>Opens the key with this id. Returns a short message for the phone.</summary>
-    Task<(bool Ok, string Message)> PressAsync(string keyId);
+    /// <param name="how">"" = as usual, "new" = another window, "close" = close its window.</param>
+    Task<(bool Ok, string Message)> PressAsync(string keyId, string how);
+
+    /// <summary>Something from the PC page; only what <see cref="PcActions.OnPcPage"/> allows gets here.</summary>
+    /// <param name="value">The volume, 0 to 100.</param>
+    void Pc(string action, int value);
+
+    /// <summary>The phone shows its PC page now, or no longer.</summary>
+    void Watch(bool on);
 
     /// <summary>A movement, click or key from the phone. Called one by one, in order: must be quick.</summary>
     void Input(PhoneInput input);
@@ -70,11 +78,14 @@ public sealed class PhoneServer : IDisposable
     }
 
     /// <summary>Sends the current keys to the phone, after a change on the PC.</summary>
-    public void SendPad()
+    public void SendPad() => Send(PadMessage);
+
+    /// <summary>Sends something to the phone, when there is one.</summary>
+    public void Send(Func<object> message)
     {
         Session? s;
         lock (_gate) s = _phone;
-        if (s != null) _ = Task.Run(() => s.SendAsync(PadMessage()));
+        if (s != null) _ = Task.Run(() => s.SendAsync(message()));
     }
 
     /// <summary>Disconnects the phone, after it was forgotten on the PC.</summary>
@@ -164,6 +175,7 @@ public sealed class PhoneServer : IDisposable
             "/" => ("index.html", "text/html; charset=utf-8"),
             "/app.js" => ("app.js", "text/javascript; charset=utf-8"),
             "/input.js" => ("input.js", "text/javascript; charset=utf-8"),
+            "/pc.js" => ("pc.js", "text/javascript; charset=utf-8"),
             "/app.css" => ("app.css", "text/css; charset=utf-8"),
             "/icon.png" => ("icon.png", "image/png"),
             _ => ("", ""),
@@ -253,13 +265,24 @@ public sealed class PhoneServer : IDisposable
                         break;
                     case "press":
                         if (!s.Known) return;
-                        var id = Text("id");
+                        var (id, how) = (Text("id"), Text("how"));
+                        if (how is not ("" or "new" or "close")) return;
                         // Opening can wait for Windows (an admin question): don't hold up the pings.
                         _ = Task.Run(async () =>
                         {
-                            var (ok, message) = await _host.PressAsync(id).ConfigureAwait(false);
+                            var (ok, message) = await _host.PressAsync(id, how).ConfigureAwait(false);
                             await s.SendAsync(new { t = "done", id, ok, message }).ConfigureAwait(false);
                         });
+                        break;
+                    case "pc":
+                        if (!s.Known || !PcActions.OnPcPage(Text("a"))) return;
+                        int value = m.TryGetProperty("v", out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) && double.IsFinite(d) ? (int)Math.Clamp(d, 0, 100) : -1;
+                        if (Text("a") == "volume" && value < 0) return;
+                        _host.Pc(Text("a"), value);
+                        break;
+                    case "watch":
+                        if (!s.Known) return;
+                        _host.Watch(m.TryGetProperty("on", out var on) && on.ValueKind == JsonValueKind.True);
                         break;
                     case "ping":
                         await s.SendAsync(new { t = "pong" }).ConfigureAwait(false);

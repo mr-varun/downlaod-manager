@@ -58,7 +58,8 @@ internal sealed class AppHost
         Manager = new DownloadManager(Settings, WindowsIntegration.StatePath);
         Manager.Engine.Sites.Tools = new MediaTools(Path.Combine(WindowsIntegration.DataDir, "tools"));
         Link = new PhoneLink { IsOn = id => Settings.IsToolOn(id) };
-        GKeys = new GKeys(Link.Pad);
+        Link.Downloads = Manager;
+        GKeys = new GKeys(Link.Pad, Link.Runner);
         Link.Pad.Changed += () => _app.Dispatcher.BeginInvoke(() => GKeys.Update(Settings.IsToolOn(ToolCatalog.DevPad)));
         Window = new MainWindow(this);
         Manager.Load();

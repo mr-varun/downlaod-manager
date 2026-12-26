@@ -29,10 +29,10 @@ internal static class ShellIcons
 
     public static string ShellPath(PadKey key) => key.Kind == PadKinds.App ? @"shell:AppsFolder\" + key.Target : key.Target;
 
-    /// <summary>The key's icon, or null: a website has none, and the thing may be gone.</summary>
+    /// <summary>The key's icon, or null: only apps, files and folders have one, and the thing may be gone.</summary>
     public static byte[]? Png(PadKey key, int size = 128)
     {
-        if (key.Kind == PadKinds.Web) return null;
+        if (key.Kind is not (PadKinds.App or PadKinds.File or PadKinds.Folder)) return null;
         try
         {
             if (Image(ShellPath(key), size) is not { } image) return null;

@@ -16,6 +16,7 @@ function showTools(on) {
   $("tools").hidden = on.length < 2;
   for (const b of $("tools").children) b.classList.toggle("on", b.dataset.tool === used);
   if (used !== "input") { $("live").blur(); letGo(); }
+  watchPc();
 }
 
 // ---------------------------------------------------------------- keys

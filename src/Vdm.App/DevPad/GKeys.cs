@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows.Interop;
 using Vdm.Core;
 
@@ -20,14 +21,15 @@ internal sealed class GKeys : IDisposable
 
     private readonly HwndSource _window;
     private readonly PadLayout _pad;
+    private readonly KeyRunner _runner;
     private readonly HashSet<int> _mine = new();
 
     /// <summary>G keys that another program has already taken.</summary>
     public HashSet<int> Taken { get; } = new();
 
-    public GKeys(PadLayout pad)
+    public GKeys(PadLayout pad, KeyRunner runner)
     {
-        _pad = pad;
+        (_pad, _runner) = (pad, runner);
         _window = new HwndSource(new HwndSourceParameters("Saathi keys") { ParentWindow = new IntPtr(-3) /* messages only */, WindowStyle = 0 });
         _window.AddHook(OnMessage);
     }
@@ -47,10 +49,19 @@ internal sealed class GKeys : IDisposable
         if (message == 0x312 /* hot key */ && _pad.Pages.SelectMany(p => p.Keys).FirstOrDefault(k => k.GKey == (int)w) is { } key)
         {
             handled = true;
-            _ = KeyLauncher.OpenAsync(key);
+            _ = RunAsync(key);
         }
         return IntPtr.Zero;
     }
+
+    private async Task RunAsync(PadKey key)
+    {
+        // The combination may still be held down; typing now would mix with it.
+        for (int i = 0; i < 40 && new[] { 0x10, 0x11, 0x12 }.Any(k => GetAsyncKeyState(k) < 0); i++) await Task.Delay(50);
+        await _runner.RunAsync(key);
+    }
+
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
 
     public void Dispose()
     {

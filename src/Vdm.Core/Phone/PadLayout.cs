@@ -12,12 +12,27 @@ public static class PadKinds
     public const string File = "file";
     public const string Folder = "folder";
     public const string Web = "web";
+    /// <summary>A key combination; the target is like "ctrl+shift+p".</summary>
+    public const string Keys = "keys";
+    /// <summary>Types the target.</summary>
+    public const string Text = "text";
+    /// <summary>Runs the target in a command window, in the key's folder.</summary>
+    public const string Command = "command";
+    /// <summary>One of <see cref="PcActions"/>; the target is its id.</summary>
+    public const string Action = "action";
+    /// <summary>Several other keys, one after another; the target is their ids with a space between.</summary>
+    public const string Steps = "steps";
+    public const int MaxText = 5000;
 
     public static bool IsValid(string? kind, string? target) => !string.IsNullOrWhiteSpace(target) && kind switch
     {
         App => true,
         File or Folder => Path.IsPathRooted(target),
         Web => IsWebAddress(target),
+        Keys => PhoneKeys.Parse(target) != null,
+        Text or Command => target.Length <= MaxText,
+        Action => PcActions.Find(target) != null,
+        Steps => true,
         _ => false,
     };
 
@@ -37,6 +52,17 @@ public sealed class PadKey
 
     /// <summary>1 to 6: the G key of a keyboard that opens this too (it sends Ctrl+Alt+Shift+1 ... 6). 0 = none.</summary>
     public int GKey { get; set; }
+
+    /// <summary>For a command: the folder it runs in. Empty = the user's own folder.</summary>
+    public string Folder { get; set; } = "";
+
+    /// <summary>Shown in place of the icon. Empty = the usual one.</summary>
+    public string Emoji { get; set; } = "";
+
+    /// <summary>One of <see cref="PadLooks.Colors"/>, or empty.</summary>
+    public string Color { get; set; } = "";
+
+    internal PadKey Copy() => (PadKey)MemberwiseClone();
 
     public static string NewId() => Guid.NewGuid().ToString("N")[..12];
 }
@@ -95,7 +121,7 @@ public sealed class PadLayout
     private static List<PadPage> Copy(List<PadPage> pages) => pages.Select(p => new PadPage
     {
         Id = p.Id, Name = p.Name,
-        Keys = p.Keys.Select(k => new PadKey { Id = k.Id, Name = k.Name, Kind = k.Kind, Target = k.Target, Program = k.Program, GKey = k.GKey }).ToList(),
+        Keys = p.Keys.Select(k => k.Copy()).ToList(),
     }).ToList();
 
     private static void Normalize(List<PadPage> pages)
@@ -120,6 +146,10 @@ public sealed class PadLayout
             {
                 k.Id = Unique(k.Id);
                 k.Name = Name(k.Name, "Key");
+                k.Folder = (k.Folder ?? "").Trim();
+                k.Emoji = (k.Emoji ?? "").Trim();
+                if (new System.Globalization.StringInfo(k.Emoji).LengthInTextElements > 2) k.Emoji = System.Globalization.StringInfo.GetNextTextElement(k.Emoji);
+                k.Color = PadLooks.Hex(k.Color) == null ? "" : k.Color;
                 if (k.GKey is < 1 or > GKeys || !gKeys.Add(k.GKey)) k.GKey = 0; // one app for each G key
             }
         }

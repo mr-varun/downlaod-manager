@@ -37,7 +37,8 @@ internal sealed class DevPadPage : UserControl
         var add = Ui.FlatButton(Ui.IconLabel(Ui.GlyphAdd, "Add key", Brushes.White, Brushes.White, 13), Ui.Accent, Ui.AccentHover, Brushes.White, 8, new Thickness(14, 8, 14, 8));
         AutomationProperties.SetName(add, "Add key");
         add.VerticalAlignment = VerticalAlignment.Top;
-        add.Click += (_, _) => Menu(add, ("App…", AddApps), ("File or program…", AddFile), ("Folder…", AddFolder), ("Website…", AddSite));
+        add.Click += (_, _) => Menu(add, ("App…", AddApps), ("File or program…", AddFile), ("Folder…", AddFolder), ("Website…", () => Site(null)),
+            ("-", null), ("Shortcut keys…", () => Shortcut(null)), ("Text…", () => Snippet(null)), ("Command…", () => Command(null)), ("PC action…", () => AddAction(add)), ("Several keys in one…", () => Steps(null)));
         DockPanel.SetDock(add, Dock.Right);
         bar.Children.Add(add);
         bar.Children.Add(_tabs);
@@ -99,7 +100,15 @@ internal sealed class DevPadPage : UserControl
     private Button Tile(PadKey key, PadPage page, List<PadPage> pages)
     {
         var face = new Grid { Width = 48, Height = 48 };
-        if (_link.IconOf(key) is { } png)
+        if (PadLooks.Emoji(key) is { } emoji)
+        {
+            face.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(11), Background = Fill(key) ?? Ui.HoverSoft,
+                Child = new TextBlock { Text = emoji, FontSize = 24, Foreground = key.Color.Length > 0 ? Brushes.White : Ui.Text, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+            });
+        }
+        else if (_link.IconOf(key) is { } png)
         {
             var image = new System.Windows.Media.Imaging.BitmapImage();
             image.BeginInit();
@@ -108,13 +117,14 @@ internal sealed class DevPadPage : UserControl
             image.EndInit();
             var view = new Image { Source = image };
             RenderOptions.SetBitmapScalingMode(view, BitmapScalingMode.HighQuality);
+            if (Fill(key) is { } fill) { face.Children.Add(new Border { CornerRadius = new CornerRadius(11), Background = fill }); view.Margin = new Thickness(8); }
             face.Children.Add(view);
         }
         else
         {
             face.Children.Add(new Border
             {
-                CornerRadius = new CornerRadius(11), Background = Ui.Accent,
+                CornerRadius = new CornerRadius(11), Background = Fill(key) ?? Ui.Accent,
                 Child = new TextBlock { Text = System.Globalization.StringInfo.GetNextTextElement(key.Name).ToUpperInvariant(), FontSize = 20, FontWeight = FontWeights.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
             });
         }
@@ -130,7 +140,7 @@ internal sealed class DevPadPage : UserControl
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
                 Child = new TextBlock { Text = "G" + key.GKey, FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White },
             });
-        b.ToolTip = key.Name + "\n" + key.Target + (key.GKey > 0 ? $"\nG{key.GKey} on the keyboard ({GKeys.Combination(key.GKey)})" : "");
+        b.ToolTip = key.Name + "\n" + About(key) + (key.GKey > 0 ? $"\nG{key.GKey} on the keyboard ({GKeys.Combination(key.GKey)})" : "");
         AutomationProperties.SetName(b, "Key " + key.Name + (key.GKey > 0 ? ", G" + key.GKey : ""));
         int at = page.Keys.FindIndex(k => k.Id == key.Id);
         b.Click += (_, _) =>
@@ -139,9 +149,11 @@ internal sealed class DevPadPage : UserControl
             {
                 ("Open now", async () =>
                 {
-                    var (ok, message) = await KeyLauncher.OpenAsync(key);
+                    var (ok, message) = await _link.Runner.RunAsync(key);
                     if (!ok) MessageBox.Show(message, AppInfo.Name);
                 }),
+                ("Edit…", Editor(key)),
+                ("Emoji and colour…", () => Look(key)),
                 ("Rename…", () => Rename("Rename key", key.Name, n => _link.Pad.Update(p => Key(p, key.Id, k => k.Name = n)))),
                 (key.GKey > 0 ? $"Keyboard key: G{key.GKey}…" : "Keyboard key…", () => GKeyMenu(b, key, pages)),
                 ("Move left", at > 0 ? () => Move(key.Id, -1) : null),
@@ -159,8 +171,25 @@ internal sealed class DevPadPage : UserControl
                 })));
             items.Add(("-", null));
             items.Add(("Delete key", () => _link.Pad.Update(p => { foreach (var x in p) x.Keys.RemoveAll(k => k.Id == key.Id); })));
+            items.RemoveAll(i => i is { Item1: "Edit…", Item2: null });
             Menu(b, items.ToArray());
         };
+        // Drag a key onto another one to put it there.
+        Point? from = null;
+        b.PreviewMouseLeftButtonDown += (_, e) => from = e.GetPosition(this);
+        b.PreviewMouseLeftButtonUp += (_, _) => from = null;
+        b.PreviewMouseMove += (_, e) =>
+        {
+            if (from is not { } start || e.LeftButton != System.Windows.Input.MouseButtonState.Pressed) return;
+            var at = e.GetPosition(this);
+            if (Math.Abs(at.X - start.X) < 8 && Math.Abs(at.Y - start.Y) < 8) return;
+            from = null;
+            b.ReleaseMouseCapture();
+            DragDrop.DoDragDrop(b, new DataObject("saathi-key", key.Id), DragDropEffects.Move);
+        };
+        b.AllowDrop = true;
+        b.DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent("saathi-key") ? DragDropEffects.Move : DragDropEffects.None; e.Handled = true; };
+        b.Drop += (_, e) => { if (e.Data.GetData("saathi-key") is string id) { e.Handled = true; Put(id, key.Id); } };
         return b;
     }
 
@@ -197,6 +226,28 @@ internal sealed class DevPadPage : UserControl
         if (to < 0 || to >= page.Keys.Count) return;
         (page.Keys[i], page.Keys[to]) = (page.Keys[to], page.Keys[i]);
     });
+
+    /// <summary>Puts a key where another one is now.</summary>
+    private void Put(string id, string place) => _link.Pad.Update(pages =>
+    {
+        if (id == place) return;
+        var page = pages.FirstOrDefault(p => p.Keys.Any(k => k.Id == id));
+        if (page == null || page.Keys.All(k => k.Id != place)) return;
+        int from = page.Keys.FindIndex(k => k.Id == id), to = page.Keys.FindIndex(k => k.Id == place);
+        var key = page.Keys[from];
+        page.Keys.RemoveAt(from);
+        page.Keys.Insert(to, key);
+    });
+
+    private static Brush? Fill(PadKey k) => PadLooks.Hex(k.Color) is { } hex ? (Brush)new BrushConverter().ConvertFromString(hex)! : null;
+
+    private string About(PadKey k) => k.Kind switch
+    {
+        PadKinds.Action => PcActions.Find(k.Target)?.Name ?? "",
+        PadKinds.Steps => string.Join(" → ", k.Target.Split(' ').Select(id => _link.Pad.Find(id)?.Name).OfType<string>()),
+        PadKinds.Command when k.Folder.Length > 0 => k.Target + "\nin " + k.Folder,
+        _ => k.Target.Length > 200 ? k.Target[..200] + "…" : k.Target,
+    };
 
     private void Rename(string title, string now, Action<string> save)
     {
@@ -258,13 +309,76 @@ internal sealed class DevPadPage : UserControl
             Add(new[] { new PadKey { Name = Path.GetFileName(dlg.SelectedPath.TrimEnd('\\')) is { Length: > 0 } n ? n : dlg.SelectedPath, Kind = PadKinds.Folder, Target = dlg.SelectedPath } });
     }
 
-    private void AddSite()
+    // ------------------------------------------------------------------ keys with something typed in: the same window adds and edits
+
+    private Action? Editor(PadKey key) => key.Kind switch
+    {
+        PadKinds.Web => () => Site(key),
+        PadKinds.Keys => () => Shortcut(key),
+        PadKinds.Text => () => Snippet(key),
+        PadKinds.Command => () => Command(key),
+        PadKinds.Steps => () => Steps(key),
+        _ => null,
+    };
+
+    private void Save(PadKey? edit, string kind, string name, string target, string folder = "")
+    {
+        if (edit == null) Add(new[] { new PadKey { Name = name, Kind = kind, Target = target, Folder = folder } });
+        else _link.Pad.Update(p => Key(p, edit.Id, k => (k.Name, k.Target, k.Folder) = (name, target, folder)));
+    }
+
+    private string[]? Ask(string title, (string, string)[] fields, Func<string[], string?> check, string? hint = null, int tall = -1)
+    {
+        var ask = new AskWindow(title, fields, check, hint, tall) { Owner = Window.GetWindow(this) };
+        return ask.ShowDialog() == true ? ask.Values : null;
+    }
+
+    private void Site(PadKey? edit)
     {
         static string Full(string s) => s.Contains("://") ? s : "https://" + s;
-        var ask = new AskWindow("Add website", new[] { ("Address", ""), ("Name", "") },
-            v => PadKinds.IsWebAddress(Full(v[0])) ? null : "Type a web address, like example.com.") { Owner = Window.GetWindow(this) };
-        if (ask.ShowDialog() != true) return;
-        var url = Full(ask.Values[0]);
-        Add(new[] { new PadKey { Name = ask.Values[1].Length > 0 ? ask.Values[1] : new Uri(url).Host, Kind = PadKinds.Web, Target = url } });
+        if (Ask("Website", new[] { ("Address", edit?.Target ?? ""), ("Name", edit?.Name ?? "") },
+                v => PadKinds.IsWebAddress(Full(v[0])) ? null : "Type a web address, like example.com.") is not { } v) return;
+        var url = Full(v[0]);
+        Save(edit, PadKinds.Web, v[1].Length > 0 ? v[1] : new Uri(url).Host, url);
+    }
+
+    private void Shortcut(PadKey? edit)
+    {
+        static string Nice(string s) => string.Join("+", s.Split('+').Select(p => p.Trim()).Select(p => p.Length == 0 ? p : char.ToUpperInvariant(p[0]) + p[1..].ToLowerInvariant()));
+        if (Ask("Shortcut keys", new[] { ("Keys", edit?.Target ?? ""), ("Name", edit?.Name ?? "") },
+                v => PhoneKeys.Parse(v[0]) == null ? "Type keys with + between them, like Ctrl+Shift+P." : null,
+                "For example Ctrl+Shift+P, Alt+F4, Win+E or F5. They go to the window that is in front.") is not { } v) return;
+        Save(edit, PadKinds.Keys, v[1].Length > 0 ? v[1] : Nice(v[0]), Nice(v[0]));
+    }
+
+    private void Snippet(PadKey? edit)
+    {
+        if (Ask("Text", new[] { ("Name", edit?.Name ?? ""), ("Text", edit?.Target ?? "") },
+                v => v[0].Length == 0 ? "Type a name." : v[1].Length == 0 ? "Type the text." : v[1].Length > PadKinds.MaxText ? $"The text can have {PadKinds.MaxText} letters at most." : null,
+                "It is typed into the window that is in front. Don't save passwords here: the text is kept in a normal file.", tall: 1) is not { } v) return;
+        Save(edit, PadKinds.Text, v[0], v[1]);
+    }
+
+    private void Command(PadKey? edit)
+    {
+        if (Ask("Command", new[] { ("Name", edit?.Name ?? ""), ("Command", edit?.Target ?? ""), ("Folder", edit?.Folder ?? "") },
+                v => v[0].Length == 0 ? "Type a name." : v[1].Length == 0 ? "Type a command." : v[1].Length > PadKinds.MaxText ? "The command is too long." : v[2].Length > 0 && !Directory.Exists(v[2]) ? "This folder doesn't exist." : null,
+                "It runs in a command window that stays open. For example npm run dev, or git status.") is not { } v) return;
+        Save(edit, PadKinds.Command, v[0], v[1], v[2]);
+    }
+
+    private void Steps(PadKey? edit)
+    {
+        var w = new StepsWindow(_link.Pad.Pages, edit) { Owner = Window.GetWindow(this) };
+        if (w.ShowDialog() == true) Save(edit, PadKinds.Steps, w.KeyName, w.Target);
+    }
+
+    private void AddAction(Button at) => Dispatcher.BeginInvoke(() =>
+        Menu(at, PcActions.All.Select<PcAction, (string, Action?)>(a => (a.Name, () => Save(null, PadKinds.Action, a.Name, a.Id))).ToArray()));
+
+    private void Look(PadKey key)
+    {
+        var w = new LookWindow(key) { Owner = Window.GetWindow(this) };
+        if (w.ShowDialog() == true) _link.Pad.Update(p => Key(p, key.Id, k => (k.Emoji, k.Color) = (w.Emoji, w.Color)));
     }
 }
